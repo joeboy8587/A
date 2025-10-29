@@ -86,87 +86,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Analysis results endpoint
+  // Analysis results endpoint (now handled by Josiah)
   app.get("/api/analyses", async (req, res) => {
-    try {
-      const analyses = await storage.getAnalysisResults();
-      res.json(analyses);
-    } catch (error) {
-      console.error("Analyses fetch error:", error);
-      res.status(500).json({ error: "Failed to fetch analyses" });
-    }
+    // Analysis functionality now handled by Josiah chat interface
+    res.json([]);
   });
 
-  // Analyze single record
+  // Analyze single record (now handled by Josiah)
   app.post("/api/analyze/:id", async (req, res) => {
-    try {
-      const record = await storage.getEvidenceRecord(req.params.id);
-      if (!record) {
-        return res.status(404).json({ error: "Record not found" });
-      }
-
-      const analysis = await analyzeLegalActionability({
-        recordType: record.recordType,
-        description: record.description || "",
-        metadata: record.metadata,
-        timestamp: record.timestamp.toISOString(),
-      });
-
-      // Save analysis result
-      const saved = await storage.createAnalysisResult({
-        recordId: record.id,
-        analysisType: "legal_actionability",
-        confidence: analysis.confidence,
-        findings: analysis as any,
-        legalImplications: analysis.legalImplications as any,
-        strengthIndicator: analysis.strengthIndicator,
-        provable: analysis.provable,
-      });
-
-      res.json(saved);
-    } catch (error) {
-      console.error("Analysis error:", error);
-      res.status(500).json({ error: "Analysis failed" });
-    }
+    // Analysis now handled through Josiah chat
+    res.json({ 
+      message: "Analysis functionality moved to Josiah. Ask him to analyze this record in the Analysis or Chat pages.",
+      recordId: req.params.id
+    });
   });
 
-  // Analyze all records
+  // Analyze all records (now handled by Josiah)
   app.post("/api/analyze-all", async (req, res) => {
-    try {
-      // Get a sample of records to analyze
-      const records = await storage.getEvidenceRecords(10, 0);
-      let analyzed = 0;
-
-      for (const record of records) {
-        try {
-          const analysis = await analyzeLegalActionability({
-            recordType: record.recordType,
-            description: record.description || "",
-            metadata: record.metadata,
-            timestamp: record.timestamp.toISOString(),
-          });
-
-          await storage.createAnalysisResult({
-            recordId: record.id,
-            analysisType: "legal_actionability",
-            confidence: analysis.confidence,
-            findings: analysis as any,
-            legalImplications: analysis.legalImplications as any,
-            strengthIndicator: analysis.strengthIndicator,
-            provable: analysis.provable,
-          });
-          
-          analyzed++;
-        } catch (err) {
-          console.error(`Failed to analyze record ${record.id}:`, err);
-        }
-      }
-
-      res.json({ message: "Analysis complete", analyzed });
-    } catch (error) {
-      console.error("Batch analysis error:", error);
-      res.status(500).json({ error: "Batch analysis failed" });
-    }
+    // Analysis now handled through Josiah chat interface
+    res.json({ 
+      message: "Analysis functionality moved to Josiah chat interface. Use the Analysis page to ask for evidence analysis.", 
+      analyzed: 0 
+    });
   });
 
   // === JOSIAH CHAT ENDPOINTS ===
