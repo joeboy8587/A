@@ -45,7 +45,8 @@ export default function Legal() {
 
   const generatePacketMutation = useMutation({
     mutationFn: async (type: string) => {
-      return apiRequest<EvidencePacket>("POST", "/api/legal/generate-packet", { type });
+      const response = await apiRequest("POST", "/api/legal/generate-packet", { type });
+      return await response.json() as EvidencePacket;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/legal/packets"] });
@@ -54,9 +55,10 @@ export default function Legal() {
 
   const askJosiahMutation = useMutation({
     mutationFn: async (question: string) => {
-      return apiRequest<{ content: string }>("POST", "/api/chat/send", { 
+      const response = await apiRequest("POST", "/api/chat/send", { 
         message: `Legal question: ${question}` 
       });
+      return await response.json() as { content: string };
     },
     onSuccess: (data) => {
       setJosiahExplanation(data.content || "");

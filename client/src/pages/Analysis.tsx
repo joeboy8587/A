@@ -24,9 +24,10 @@ export default function Analysis() {
       const response = await apiRequest("POST", "/api/chat/send", { 
         message: `Evidence analysis question: ${question}` 
       });
-      return response as ChatResponse;
+      return await response.json() as ChatResponse;
     },
-    onSuccess: (data: ChatResponse, question: string) => {
+    onSuccess: (data, question) => {
+      console.log("Analysis response:", data);
       setAnalysisResult(data.content || "");
       setAnalysisHistory(prev => [{
         query: question,
