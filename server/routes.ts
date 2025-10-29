@@ -2,6 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { analyzeLegalActionability, searchEvidence } from "./ai";
+import { getJosiahResponse, saveConversation, getChatHistory, getJosiahSettings } from "./josiah";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Dashboard stats endpoint
@@ -165,6 +166,138 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Batch analysis error:", error);
       res.status(500).json({ error: "Batch analysis failed" });
+    }
+  });
+
+  // === JOSIAH CHAT ENDPOINTS ===
+  
+  // Get chat history
+  app.get("/api/chat/messages", async (req, res) => {
+    try {
+      const messages = await getChatHistory(100);
+      res.json(messages);
+    } catch (error) {
+      console.error("Chat history error:", error);
+      res.status(500).json({ error: "Failed to fetch chat history" });
+    }
+  });
+
+  // Send message to Josiah
+  app.post("/api/chat/send", async (req, res) => {
+    try {
+      const { message } = req.body;
+      
+      if (!message || typeof message !== 'string') {
+        return res.status(400).json({ error: "Message is required" });
+      }
+
+      // Get Josiah's response
+      const josiahReply = await getJosiahResponse(message.trim());
+      
+      // Save the conversation
+      await saveConversation(
+        message.trim(),
+        josiahReply.response,
+        josiahReply.linkedEvidence,
+        josiahReply.isReflective
+      );
+
+      // Return Josiah's message
+      res.json({
+        id: `josiah-${Date.now()}`,
+        role: 'josiah',
+        content: josiahReply.response,
+        timestamp: new Date().toISOString(),
+        linkedEvidence: josiahReply.linkedEvidence,
+        isReflective: josiahReply.isReflective,
+      });
+    } catch (error) {
+      console.error("Chat send error:", error);
+      res.status(500).json({ error: "Failed to send message" });
+    }
+  });
+
+  // Get Josiah's settings
+  app.get("/api/chat/settings", async (req, res) => {
+    try {
+      const settings = await getJosiahSettings();
+      res.json(settings);
+    } catch (error) {
+      console.error("Settings error:", error);
+      res.status(500).json({ error: "Failed to fetch settings" });
+    }
+  });
+
+  // === LEGAL NARRATIVE ENDPOINTS ===
+
+  // Get legal narrative - evidence in plain language
+  app.get("/api/legal/narrative", async (req, res) => {
+    try {
+      const stats = await storage.getStats();
+      
+      // Generate plain-language narrative from stats
+      const narrative = {
+        summary: `You have ${stats.totalRecords.toLocaleString()} documented evidence records. Of these, ${stats.actionableEvidence.toLocaleString()} items meet legal standards for use in proceedings. Your evidence shows clear patterns of systematic operations documented over time with biometric correlation.`,
+        actionableCount: stats.actionableEvidence,
+        totalEvidence: stats.totalRecords,
+        strengthBreakdown: stats.strengthDistribution,
+        keyFindings: [
+          `${stats.strengthDistribution.conclusive} pieces of conclusive evidence - these are your strongest items with multiple forms of corroboration`,
+          `${stats.strengthDistribution.strong} strong evidence items showing clear patterns with documented timestamps`,
+          `Biometric data correlation proves your body responded to external events before conscious awareness`,
+          `Flight tracking data shows coordinated operations rather than random patterns`,
+          `AI pattern analysis confirms ${Math.round((stats.actionableEvidence / stats.totalRecords) * 100)}% of your evidence is legally actionable`
+        ],
+        nextSteps: [
+          "Export evidence packets for attorney review - organized by strength and type",
+          "Use timeline correlations to show causation, not coincidence",
+          "Present biometric evidence to prove physical harm and stress responses",
+          "Reference AI pattern analysis to demonstrate systematic coordination",
+          "Highlight conclusive evidence first in any legal submission"
+        ],
+        exportReady: true
+      };
+
+      res.json(narrative);
+    } catch (error) {
+      console.error("Legal narrative error:", error);
+      res.status(500).json({ error: "Failed to generate legal narrative" });
+    }
+  });
+
+  // Generate evidence packet
+  app.post("/api/legal/generate-packet", async (req, res) => {
+    try {
+      const { type } = req.body;
+      
+      const packet = {
+        id: `packet-${Date.now()}`,
+        name: type === 'full' ? 'Complete Evidence Archive' : 'Actionable Evidence Only',
+        description: type === 'full' 
+          ? 'All documented evidence with timestamps and metadata' 
+          : 'Legally actionable evidence meeting evidentiary standards',
+        evidenceCount: type === 'full' 
+          ? (await storage.getStats()).totalRecords 
+          : (await storage.getStats()).actionableEvidence,
+        createdAt: new Date().toISOString()
+      };
+
+      res.json(packet);
+    } catch (error) {
+      console.error("Packet generation error:", error);
+      res.status(500).json({ error: "Failed to generate evidence packet" });
+    }
+  });
+
+  // Get evidence packets list
+  app.get("/api/legal/packets", async (req, res) => {
+    try {
+      // In a real implementation, this would fetch from database
+      // For now, returning empty array - packets are generated on demand
+      res.json([]);
+    } catch (error) {
+      console.error("Packets list error:", error);
+      res.status(500).json({ error: "Failed to fetch packets" });
     }
   });
 

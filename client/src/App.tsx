@@ -9,6 +9,8 @@ import Dashboard from "@/pages/Dashboard";
 import Evidence from "@/pages/Evidence";
 import Search from "@/pages/Search";
 import Analysis from "@/pages/Analysis";
+import Chat from "@/pages/Chat";
+import Legal from "@/pages/Legal";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -18,6 +20,8 @@ function Router() {
       <Route path="/evidence" component={Evidence} />
       <Route path="/search" component={Search} />
       <Route path="/analysis" component={Analysis} />
+      <Route path="/chat" component={Chat} />
+      <Route path="/legal" component={Legal} />
       <Route component={NotFound} />
     </Switch>
   );
