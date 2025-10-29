@@ -13,6 +13,37 @@ export interface UnifiedEvidence {
   category: string;
 }
 
+export interface FileRegistryEntry {
+  id: string;
+  fileName: string;
+  filePath: string;
+  fileType: string;
+  fileSize: number;
+  fileHash: string;
+  zipSource?: string;
+  extractionDate?: Date;
+  isDuplicate?: boolean;
+}
+
+export interface BiometricScreenshot {
+  id: string;
+  screenshotFilename: string;
+  screenshotPath: string;
+  screenshotTimestamp: Date;
+  heartRateBpm?: number;
+  dataType?: string;
+  dataSource?: string;
+}
+
+export interface FlightScreenshot {
+  id: string;
+  weaviateId?: string;
+  screenshotFilename?: string;
+  timestamp: Date;
+  aircraftRegistration?: string;
+  aircraftType?: string;
+}
+
 export class EvidenceAggregator {
   async getAllEvidence(limit: number = 100, offset: number = 0): Promise<UnifiedEvidence[]> {
     const allEvidence: UnifiedEvidence[] = [];
@@ -275,6 +306,114 @@ export class EvidenceAggregator {
       strengthDistribution,
       categories,
     };
+  }
+
+  // Fetch PDFs and images from file_registry table
+  async getFileRegistry(limit: number = 100, fileType?: string): Promise<FileRegistryEntry[]> {
+    try {
+      let query = `
+        SELECT 
+          id::text,
+          original_filename as file_name,
+          file_path,
+          file_type,
+          file_size_bytes as file_size,
+          file_hash,
+          zip_source,
+          extraction_date,
+          is_duplicate
+        FROM file_registry
+      `;
+      
+      if (fileType) {
+        query += ` WHERE LOWER(file_type) = LOWER($1)`;
+      }
+      
+      query += ` ORDER BY extraction_date DESC LIMIT ${limit}`;
+      
+      const result = fileType 
+        ? await pool.query(query, [fileType])
+        : await pool.query(query);
+      
+      return result.rows.map(row => ({
+        id: row.id,
+        fileName: row.file_name,
+        filePath: row.file_path,
+        fileType: row.file_type,
+        fileSize: row.file_size,
+        fileHash: row.file_hash,
+        zipSource: row.zip_source,
+        extractionDate: row.extraction_date ? new Date(row.extraction_date) : undefined,
+        isDuplicate: row.is_duplicate,
+      }));
+    } catch (err) {
+      console.error('Error fetching file registry:', err);
+      return [];
+    }
+  }
+
+  // Fetch biometric screenshots
+  async getBiometricScreenshots(limit: number = 100): Promise<BiometricScreenshot[]> {
+    try {
+      const result = await pool.query(`
+        SELECT 
+          id::text,
+          screenshot_filename,
+          screenshot_path,
+          screenshot_timestamp,
+          heart_rate_bpm,
+          data_type,
+          data_source
+        FROM biometric_evidence
+        WHERE screenshot_filename IS NOT NULL
+        ORDER BY screenshot_timestamp DESC
+        LIMIT $1
+      `, [limit]);
+      
+      return result.rows.map(row => ({
+        id: row.id,
+        screenshotFilename: row.screenshot_filename,
+        screenshotPath: row.screenshot_path,
+        screenshotTimestamp: row.screenshot_timestamp ? new Date(row.screenshot_timestamp) : new Date(),
+        heartRateBpm: row.heart_rate_bpm,
+        dataType: row.data_type,
+        dataSource: row.data_source,
+      }));
+    } catch (err) {
+      console.error('Error fetching biometric screenshots:', err);
+      return [];
+    }
+  }
+
+  // Fetch flight/radar screenshots from live_flight_detections_rows
+  async getFlightScreenshots(limit: number = 100): Promise<FlightScreenshot[]> {
+    try {
+      const result = await pool.query(`
+        SELECT 
+          id::text,
+          weaviate_id,
+          screenshot_filename,
+          detected_at as timestamp,
+          aircraft_registration,
+          aircraft_type
+        FROM live_flight_detections_rows
+        WHERE weaviate_id IS NOT NULL
+        ORDER BY detected_at DESC
+        LIMIT $1
+      `, [limit]);
+      
+      return result.rows.map(row => ({
+        id: row.id,
+        weaviateId: row.weaviate_id,
+        screenshotFilename: row.screenshot_filename,
+        timestamp: row.timestamp ? new Date(row.timestamp) : new Date(),
+        aircraftRegistration: row.aircraft_registration,
+        aircraftType: row.aircraft_type,
+      }));
+    } catch (err) {
+      console.error('Error fetching flight screenshots:', err);
+      return [];
+    }
   }
 }
 

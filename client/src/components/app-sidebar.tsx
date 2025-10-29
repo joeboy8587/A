@@ -1,4 +1,4 @@
-import { Home, Database, Search, BarChart3, Scale, Heart, Settings, Shield, TrendingUp } from "lucide-react";
+import { Home, Database, Search, BarChart3, Scale, Heart, Settings, Shield, TrendingUp, Link2 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
   Sidebar,
@@ -36,6 +36,11 @@ const menuItems = [
     title: "Statistics",
     url: "/statistics",
     icon: TrendingUp,
+  },
+  {
+    title: "Evidence Linking",
+    url: "/linking",
+    icon: Link2,
   },
   {
     title: "Legal Narrative",

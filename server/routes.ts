@@ -3,6 +3,7 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { analyzeLegalActionability, searchEvidence } from "./ai";
 import { getJosiahResponse, saveConversation, getChatHistory, getJosiahSettings } from "./josiah";
+import { evidenceAggregator } from "./evidence-aggregator";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Dashboard stats endpoint
@@ -366,6 +367,45 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Detailed stats error:", error);
       res.status(500).json({ error: "Failed to generate detailed statistics" });
+    }
+  });
+
+  // === FILE REGISTRY & SCREENSHOT ENDPOINTS ===
+  
+  // Get files from file_registry table (PDFs, images, documents)
+  app.get("/api/file-registry", async (req, res) => {
+    try {
+      const fileType = req.query.fileType as string | undefined;
+      const limit = parseInt(req.query.limit as string) || 100;
+      const files = await evidenceAggregator.getFileRegistry(limit, fileType);
+      res.json(files);
+    } catch (error) {
+      console.error("File registry fetch error:", error);
+      res.status(500).json({ error: "Failed to fetch file registry" });
+    }
+  });
+
+  // Get biometric screenshots
+  app.get("/api/biometric-screenshots", async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 100;
+      const screenshots = await evidenceAggregator.getBiometricScreenshots(limit);
+      res.json(screenshots);
+    } catch (error) {
+      console.error("Biometric screenshots fetch error:", error);
+      res.status(500).json({ error: "Failed to fetch biometric screenshots" });
+    }
+  });
+
+  // Get flight/radar screenshots
+  app.get("/api/flight-screenshots", async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 100;
+      const screenshots = await evidenceAggregator.getFlightScreenshots(limit);
+      res.json(screenshots);
+    } catch (error) {
+      console.error("Flight screenshots fetch error:", error);
+      res.status(500).json({ error: "Failed to fetch flight screenshots" });
     }
   });
 
