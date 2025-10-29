@@ -59,9 +59,14 @@ export default function Legal() {
       });
     },
     onSuccess: (data) => {
-      setJosiahExplanation(data.content);
+      setJosiahExplanation(data.content || "");
       setAskingJosiah(false);
       setCustomQuery("");
+    },
+    onError: (error) => {
+      console.error("Ask Josiah error:", error);
+      setJosiahExplanation("I'm having trouble responding right now. Please try asking again in a moment.");
+      setAskingJosiah(false);
     },
   });
 

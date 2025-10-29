@@ -230,6 +230,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // === LEGAL NARRATIVE ENDPOINTS ===
 
+  // In-memory storage for generated evidence packets
+  const evidencePackets: any[] = [];
+
   // Get legal narrative - evidence in plain language
   app.get("/api/legal/narrative", async (req, res) => {
     try {
@@ -269,6 +272,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/legal/generate-packet", async (req, res) => {
     try {
       const { type } = req.body;
+      const stats = await storage.getStats();
       
       const packet = {
         id: `packet-${Date.now()}`,
@@ -276,11 +280,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         description: type === 'full' 
           ? 'All documented evidence with timestamps and metadata' 
           : 'Legally actionable evidence meeting evidentiary standards',
-        evidenceCount: type === 'full' 
-          ? (await storage.getStats()).totalRecords 
-          : (await storage.getStats()).actionableEvidence,
+        evidenceCount: type === 'full' ? stats.totalRecords : stats.actionableEvidence,
         createdAt: new Date().toISOString()
       };
+
+      // Store packet in memory
+      evidencePackets.push(packet);
+      console.log(`Generated packet: ${packet.name} with ${packet.evidenceCount} items`);
 
       res.json(packet);
     } catch (error) {
@@ -292,9 +298,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Get evidence packets list
   app.get("/api/legal/packets", async (req, res) => {
     try {
-      // In a real implementation, this would fetch from database
-      // For now, returning empty array - packets are generated on demand
-      res.json([]);
+      // Return all generated packets
+      res.json(evidencePackets);
     } catch (error) {
       console.error("Packets list error:", error);
       res.status(500).json({ error: "Failed to fetch packets" });
