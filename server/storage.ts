@@ -10,6 +10,7 @@ import {
 import { db } from "./db";
 import { eq, desc, sql, like, or } from "drizzle-orm";
 import { randomUUID } from "crypto";
+import { evidenceAggregator, type UnifiedEvidence } from "./evidence-aggregator";
 
 export interface IStorage {
   // Evidence Records
@@ -40,14 +41,25 @@ export interface IStorage {
 }
 
 export class DatabaseStorage implements IStorage {
+  // Helper to convert UnifiedEvidence to EvidenceRecord format
+  private toEvidenceRecord(unified: UnifiedEvidence): EvidenceRecord {
+    return {
+      id: unified.id,
+      recordType: unified.recordType,
+      timestamp: unified.timestamp,
+      source: unified.source,
+      metadata: unified.metadata,
+      legalStrength: unified.legalStrength || null,
+      actionability: unified.actionability || null,
+      category: unified.category,
+      description: unified.description,
+      createdAt: new Date(),
+    };
+  }
+
   async getEvidenceRecords(limit: number = 100, offset: number = 0): Promise<EvidenceRecord[]> {
-    const records = await db
-      .select()
-      .from(evidenceRecords)
-      .orderBy(desc(evidenceRecords.timestamp))
-      .limit(limit)
-      .offset(offset);
-    return records;
+    const unified = await evidenceAggregator.getAllEvidence(limit, offset);
+    return unified.map(u => this.toEvidenceRecord(u));
   }
 
   async searchEvidenceRecords(query: string): Promise<EvidenceRecord[]> {
@@ -55,27 +67,15 @@ export class DatabaseStorage implements IStorage {
       return this.getEvidenceRecords(50);
     }
     
-    const records = await db
-      .select()
-      .from(evidenceRecords)
-      .where(
-        or(
-          like(evidenceRecords.description, `%${query}%`),
-          like(evidenceRecords.recordType, `%${query}%`),
-          like(evidenceRecords.category, `%${query}%`)
-        )
-      )
-      .orderBy(desc(evidenceRecords.timestamp))
-      .limit(100);
-    return records;
+    const unified = await evidenceAggregator.searchEvidence(query);
+    return unified.map(u => this.toEvidenceRecord(u));
   }
 
   async getEvidenceRecord(id: string): Promise<EvidenceRecord | undefined> {
-    const [record] = await db
-      .select()
-      .from(evidenceRecords)
-      .where(eq(evidenceRecords.id, id));
-    return record || undefined;
+    // Try to find in aggregated results
+    const all = await evidenceAggregator.getAllEvidence(1000);
+    const found = all.find(e => e.id === id);
+    return found ? this.toEvidenceRecord(found) : undefined;
   }
 
   async getAnalysisResults(): Promise<AnalysisResult[]> {
@@ -97,98 +97,45 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getStats() {
-    // Get total records count
-    const [totalResult] = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(evidenceRecords);
-    const totalRecords = totalResult?.count || 0;
-
-    // Get actionable evidence count (those with high strength)
-    const [actionableResult] = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(evidenceRecords)
-      .where(
-        or(
-          eq(evidenceRecords.legalStrength, "strong"),
-          eq(evidenceRecords.legalStrength, "conclusive")
-        )
-      );
-    const actionableEvidence = actionableResult?.count || 0;
-
-    // Get strength distribution
-    const strengthCounts = await db
-      .select({
-        strength: evidenceRecords.legalStrength,
-        count: sql<number>`count(*)::int`,
-      })
-      .from(evidenceRecords)
-      .groupBy(evidenceRecords.legalStrength);
-
-    const strengthDistribution = {
-      weak: 0,
-      moderate: 0,
-      strong: 0,
-      conclusive: 0,
-    };
-
-    strengthCounts.forEach((row) => {
-      const strength = row.strength?.toLowerCase() || "weak";
-      if (strength in strengthDistribution) {
-        strengthDistribution[strength as keyof typeof strengthDistribution] = row.count;
-      }
-    });
-
-    // Get category counts
-    const categoryCounts = await db
-      .select({
-        category: evidenceRecords.category,
-        count: sql<number>`count(*)::int`,
-      })
-      .from(evidenceRecords)
-      .where(sql`${evidenceRecords.category} IS NOT NULL`)
-      .groupBy(evidenceRecords.category)
-      .limit(10);
-
-    const categories: Record<string, number> = {};
-    categoryCounts.forEach((row) => {
-      if (row.category) {
-        categories[row.category] = row.count;
-      }
-    });
-
-    return {
-      totalRecords,
-      actionableEvidence,
-      strengthDistribution,
-      categories,
-    };
+    return evidenceAggregator.getStats();
   }
 
   async saveSearchQuery(query: string, filters: any[], resultCount: number): Promise<void> {
-    const id = randomUUID();
-    await db.insert(searchQueries).values({
-      id,
-      query,
-      filters: filters as any,
-      resultCount,
-    });
+    // Skip saving to search_queries table if it doesn't exist in external DB
+    try {
+      const id = randomUUID();
+      await db.insert(searchQueries).values({
+        id,
+        query,
+        filters: filters as any,
+        resultCount,
+      });
+    } catch (err) {
+      // Silently fail if table doesn't exist - external DB may not have this table
+      console.log('Search query not saved - search_queries table may not exist');
+    }
   }
 
   async getSearchHistory(limit: number = 10) {
-    const history = await db
-      .select({
-        id: searchQueries.id,
-        query: searchQueries.query,
-        createdAt: searchQueries.createdAt,
-      })
-      .from(searchQueries)
-      .orderBy(desc(searchQueries.createdAt))
-      .limit(limit);
-    
-    return history.map(h => ({
-      ...h,
-      createdAt: h.createdAt?.toISOString() || new Date().toISOString(),
-    }));
+    try {
+      const history = await db
+        .select({
+          id: searchQueries.id,
+          query: searchQueries.query,
+          createdAt: searchQueries.createdAt,
+        })
+        .from(searchQueries)
+        .orderBy(desc(searchQueries.createdAt))
+        .limit(limit);
+      
+      return history.map(h => ({
+        ...h,
+        createdAt: h.createdAt?.toISOString() || new Date().toISOString(),
+      }));
+    } catch (err) {
+      // Return empty array if table doesn't exist
+      return [];
+    }
   }
 }
 
