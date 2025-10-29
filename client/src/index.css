@@ -14,59 +14,59 @@
   --elevate-1: rgba(0,0,0, .03);
   --elevate-2: rgba(0,0,0, .08);
 
-  --background: 0 0% 98%;
+  --background: 220 13% 13%;
 
-  --foreground: 240 5% 12%;
+  --foreground: 180 100% 85%;
 
-  --border: 240 3% 88%;
+  --border: 300 100% 50%;
 
-  --card: 0 0% 96%;
+  --card: 220 13% 16%;
 
-  --card-foreground: 240 5% 12%;
+  --card-foreground: 180 100% 85%;
 
-  --card-border: 240 3% 91%;
+  --card-border: 300 100% 50%;
 
-  --sidebar: 240 2% 94%;
+  --sidebar: 220 13% 11%;
 
-  --sidebar-foreground: 240 5% 12%;
+  --sidebar-foreground: 180 100% 85%;
 
-  --sidebar-border: 240 3% 89%;
+  --sidebar-border: 300 100% 40%;
 
-  --sidebar-primary: 315 88% 32%;
+  --sidebar-primary: 300 100% 50%;
 
-  --sidebar-primary-foreground: 315 10% 97%;
+  --sidebar-primary-foreground: 0 0% 100%;
 
-  --sidebar-accent: 240 4% 88%;
+  --sidebar-accent: 220 13% 18%;
 
-  --sidebar-accent-foreground: 240 6% 15%;
+  --sidebar-accent-foreground: 180 100% 85%;
 
-  --sidebar-ring: 315 88% 32%;
+  --sidebar-ring: 300 100% 50%;
 
-  --popover: 0 0% 92%;
+  --popover: 220 13% 18%;
 
-  --popover-foreground: 240 5% 12%;
+  --popover-foreground: 180 100% 85%;
 
-  --popover-border: 240 3% 86%;
+  --popover-border: 300 100% 50%;
 
-  --primary: 315 88% 32%;
+  --primary: 300 100% 50%;
 
-  --primary-foreground: 315 10% 97%;
+  --primary-foreground: 0 0% 100%;
 
-  --secondary: 240 4% 86%;
+  --secondary: 180 100% 40%;
 
-  --secondary-foreground: 240 6% 15%;
+  --secondary-foreground: 0 0% 100%;
 
-  --muted: 240 5% 90%;
+  --muted: 220 13% 20%;
 
-  --muted-foreground: 240 4% 35%;
+  --muted-foreground: 180 50% 60%;
 
-  --accent: 180 15% 88%;
+  --accent: 60 100% 50%;
 
-  --accent-foreground: 180 8% 15%;
+  --accent-foreground: 220 13% 13%;
 
-  --destructive: 0 85% 35%;
+  --destructive: 0 100% 50%;
 
-  --destructive-foreground: 0 10% 98%;
+  --destructive-foreground: 0 0% 100%;
 
   --input: 240 4% 70%;
   --ring: 315 88% 32%;
@@ -78,7 +78,7 @@
 
   --font-sans: Inter, system-ui, -apple-system, sans-serif;
   --font-serif: Georgia, serif;
-  --font-mono: Share Tech Mono, Roboto Mono, monospace;
+  --font-mono: 'Roboto Mono', 'Share Tech Mono', monospace;
   --radius: .125rem; /* 2px */
   --shadow-2xs: 0px 1px 2px 0px hsl(315 88% 32% / 0.05);
   --shadow-xs: 0px 1px 3px 0px hsl(315 88% 32% / 0.08);
@@ -132,59 +132,59 @@
   --elevate-1: rgba(255,255,255, .04);
   --elevate-2: rgba(255,255,255, .09);
 
-  --background: 240 4% 8%;
+  --background: 220 13% 8%;
 
-  --foreground: 240 3% 92%;
+  --foreground: 180 100% 85%;
 
-  --border: 240 3% 18%;
+  --border: 300 100% 50%;
 
-  --card: 240 3% 10%;
+  --card: 220 13% 11%;
 
-  --card-foreground: 240 3% 92%;
+  --card-foreground: 180 100% 85%;
 
-  --card-border: 240 3% 14%;
+  --card-border: 300 100% 50%;
 
-  --sidebar: 240 4% 12%;
+  --sidebar: 220 13% 6%;
 
-  --sidebar-foreground: 240 3% 92%;
+  --sidebar-foreground: 180 100% 85%;
 
-  --sidebar-border: 240 3% 16%;
+  --sidebar-border: 300 100% 40%;
 
-  --sidebar-primary: 315 88% 28%;
+  --sidebar-primary: 300 100% 50%;
 
-  --sidebar-primary-foreground: 315 10% 97%;
+  --sidebar-primary-foreground: 0 0% 100%;
 
-  --sidebar-accent: 240 5% 18%;
+  --sidebar-accent: 220 13% 13%;
 
-  --sidebar-accent-foreground: 240 4% 88%;
+  --sidebar-accent-foreground: 180 100% 85%;
 
-  --sidebar-ring: 315 88% 45%;
+  --sidebar-ring: 300 100% 50%;
 
-  --popover: 240 4% 14%;
+  --popover: 220 13% 13%;
 
-  --popover-foreground: 240 3% 92%;
+  --popover-foreground: 180 100% 85%;
 
-  --popover-border: 240 3% 20%;
+  --popover-border: 300 100% 50%;
 
-  --primary: 315 88% 28%;
+  --primary: 300 100% 50%;
 
-  --primary-foreground: 315 10% 97%;
+  --primary-foreground: 0 0% 100%;
 
-  --secondary: 240 5% 20%;
+  --secondary: 180 100% 40%;
 
-  --secondary-foreground: 240 4% 88%;
+  --secondary-foreground: 0 0% 100%;
 
-  --muted: 240 5% 16%;
+  --muted: 220 13% 15%;
 
-  --muted-foreground: 240 3% 65%;
+  --muted-foreground: 180 50% 60%;
 
-  --accent: 180 18% 18%;
+  --accent: 60 100% 50%;
 
-  --accent-foreground: 180 10% 88%;
+  --accent-foreground: 220 13% 8%;
 
-  --destructive: 0 85% 32%;
+  --destructive: 0 100% 50%;
 
-  --destructive-foreground: 0 10% 98%;
+  --destructive-foreground: 0 0% 100%;
 
   --input: 240 4% 35%;
   --ring: 315 88% 45%;
