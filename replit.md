@@ -27,6 +27,11 @@ The system employs a trauma-informed cyberpunk design with a dark slate backgrou
 - Evidence aggregation queries four primary tables (`biometric_data_rows`, `flight_tracking_logs`, `discovered_patterns`, `legal_rico_evidence`) to unify and categorize evidence, assess strength, and normalize timestamps.
 - Josiah's AI service integrates GPT-4 with access to memory reflections (1,671 records) and chat history (167 conversations), guided by a trauma-informed system prompt.
 - Storage layer manages external database connections, CRUD operations for evidence, statistics aggregation, and memory/chat history access.
+- **Cryptographic Integrity System**: Enforces forensic-grade evidence handling with mandatory SHA-256 hashing, immutable audit trails, and verifiable chain-of-custody:
+  - **Hash Enforcement**: Asset creation FAILS if SHA-256 hash unavailable from external database - no metadata fallbacks allowed
+  - **Audit Trail**: Immutable log of all asset creation, collection linking, and export events with timestamps and metadata
+  - **Manifest Export**: Cryptographically signed manifest files (JSON) with SHA-256 hashes, timestamps, and provenance - export blocked (HTTP 409) if any asset lacks a real file hash
+  - **Verification UI**: IntegrityVerification component shows forensic status, individual asset hashes, audit logs, and disabled manifest download when integrity compromised
 
 ## External Dependencies
 - **Database**: External Neon PostgreSQL database (43 tables), connected via `EXTERNAL_DATABASE_URL`. Key tables include:
@@ -37,10 +42,41 @@ The system employs a trauma-informed cyberpunk design with a dark slate backgrou
     - `josiah_reflections_rows` (for Josiah's memory)
     - `chat_logs` (for chat history)
     - `josiah_emotional_settings`
-    - `file_registry` (for PDFs and images)
+    - `file_registry` (for PDFs and images with SHA-256 hashes)
     - `biometric_evidence` (for biometric screenshots)
     - `live_flight_detections_rows` (for flight records and radar screenshots)
     - `evidence_assets`, `evidence_collections`, `collection_assets` (for evidence linking)
+    - `evidence_audit_trail` (local table for immutable chain-of-custody logging)
 - **AI Services**: OpenAI GPT-4 for AI analysis and Josiah's conversational capabilities, accessed via `OPENAI_API_KEY`.
 - **PDF Generation**: jsPDF library for creating professional PDF documents.
 - **Charting**: Recharts for interactive data visualizations in the Statistics Dashboard.
+
+## Cryptographic Integrity Features
+The system enforces forensic-grade evidence handling to make evidence legally undeniable:
+
+**SHA-256 Hash Verification**:
+- Every evidence asset MUST have a real SHA-256 hash from actual file content (fetched from `file_registry.file_hash`)
+- Asset creation throws error if hash unavailable - no metadata fallbacks allowed
+- Hashes prove file integrity and detect tampering
+
+**Immutable Audit Trail** (local `evidence_audit_trail` table):
+- Logs all critical events: asset creation, collection linking, manifest exports
+- Each entry timestamped with event type, asset ID, and metadata
+- Provides verifiable chain-of-custody for legal proceedings
+
+**Manifest Export System**:
+- Generates JSON manifest files with all asset hashes, timestamps, and provenance
+- Export BLOCKED (HTTP 409) if any asset lacks cryptographic hash
+- Downloaded manifests serve as legally admissible evidence packages
+- UI disables download button and shows error toasts when integrity compromised
+
+**Verification Endpoints**:
+- `/api/integrity/summary/:collectionId` - Shows forensic status, hash counts, warnings
+- `/api/integrity/manifest/:collectionId` - Downloads manifest or returns 409 if invalid
+- `/api/integrity/audit/:assetId` - Retrieves immutable audit log for specific asset
+
+**User Experience**:
+- IntegrityVerification component displays real-time forensic status
+- Visual indicators (checkmark/X icon) show integrity state
+- Clear error messages explain why manifests cannot be exported
+- Toast notifications prevent silent failures
