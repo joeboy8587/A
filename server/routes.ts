@@ -9,6 +9,7 @@ import {
   insertEvidenceCollectionSchema, 
   insertCollectionAssetSchema 
 } from "@shared/schema";
+import { cryptoIntegrity } from "./crypto-integrity";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Dashboard stats endpoint
@@ -575,6 +576,123 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Asset removal error:", error);
       res.status(500).json({ error: "Failed to remove asset from collection" });
+    }
+  });
+
+  // === CRYPTOGRAPHIC INTEGRITY ENDPOINTS ===
+  
+  // Get audit trail (chain-of-custody) for an asset
+  app.get("/api/integrity/audit-trail/:assetId", async (req, res) => {
+    try {
+      const auditTrail = await cryptoIntegrity.getAuditTrail(req.params.assetId);
+      res.json(auditTrail);
+    } catch (error) {
+      console.error("Audit trail fetch error:", error);
+      res.status(500).json({ error: "Failed to fetch audit trail" });
+    }
+  });
+
+  // Generate manifest file for evidence collection
+  app.get("/api/integrity/manifest/:collectionId", async (req, res) => {
+    try {
+      const collection = await storage.getCollection(req.params.collectionId);
+      if (!collection) {
+        return res.status(404).json({ error: "Collection not found" });
+      }
+
+      const collectionAssets = await storage.getCollectionAssets(req.params.collectionId);
+      
+      // Forensic integrity check: Refuse export if any asset lacks a hash
+      const unhashedAssets = collectionAssets.filter((ca) => !ca.asset.fileHash);
+      if (unhashedAssets.length > 0) {
+        return res.status(409).json({
+          error: "Cannot generate manifest - some assets lack cryptographic hashes",
+          unhashedAssets: unhashedAssets.map((ca) => ca.asset.fileName),
+          message: "Forensic-grade manifests require all assets to have SHA-256 hashes. Please re-ingest unhashed assets.",
+        });
+      }
+
+      const assets = collectionAssets.map((ca) => ({
+        id: ca.asset.id,
+        fileName: ca.asset.fileName,
+        fileHash: ca.asset.fileHash as string, // Now guaranteed to exist
+        capturedAt: ca.asset.capturedAt || new Date(),
+        assetType: ca.asset.assetType,
+        metadata: ca.asset.metadata,
+      }));
+
+      const manifest = cryptoIntegrity.generateManifest({
+        collectionId: req.params.collectionId,
+        assets,
+        exportedBy: "evidence-command-center",
+      });
+
+      // Log export event
+      for (const asset of assets) {
+        await cryptoIntegrity.logAuditEvent({
+          assetId: asset.id,
+          eventType: "exported",
+          metadata: {
+            collectionId: req.params.collectionId,
+            manifestGenerated: true,
+          },
+        });
+      }
+
+      res.setHeader("Content-Type", "application/json");
+      res.setHeader("Content-Disposition", `attachment; filename="manifest-${req.params.collectionId}.json"`);
+      res.send(manifest);
+    } catch (error) {
+      console.error("Manifest generation error:", error);
+      res.status(500).json({ error: "Failed to generate manifest" });
+    }
+  });
+
+  // Get integrity summary for a collection
+  app.get("/api/integrity/summary/:collectionId", async (req, res) => {
+    try {
+      const collection = await storage.getCollection(req.params.collectionId);
+      if (!collection) {
+        return res.status(404).json({ error: "Collection not found" });
+      }
+
+      const collectionAssets = await storage.getCollectionAssets(req.params.collectionId);
+      const unhashedAssets = collectionAssets.filter((ca) => !ca.asset.fileHash);
+      
+      const summary = {
+        collectionId: req.params.collectionId,
+        collectionTitle: collection.title,
+        totalAssets: collectionAssets.length,
+        hashedAssets: collectionAssets.filter((ca) => ca.asset.fileHash).length,
+        unhashedAssets: unhashedAssets.length,
+        cryptographicMethod: "SHA-256",
+        forensicGrade: unhashedAssets.length === 0 && collectionAssets.length > 0,
+        manifestExportable: unhashedAssets.length === 0 && collectionAssets.length > 0,
+        integrityStatus: unhashedAssets.length === 0 
+          ? "VERIFIED - All assets have cryptographic hashes from source files" 
+          : "COMPROMISED - Some assets lack file content hashes",
+        integrityWarnings: unhashedAssets.length > 0
+          ? [
+              `${unhashedAssets.length} asset(s) lack cryptographic hashes`,
+              `Manifest export blocked until all assets have real SHA-256 hashes from file content`,
+              `These assets must be re-ingested with proper hashing in the source database`
+            ]
+          : [],
+        assets: collectionAssets.map((ca) => ({
+          id: ca.asset.id,
+          fileName: ca.asset.fileName,
+          assetType: ca.asset.assetType,
+          sha256Hash: ca.asset.fileHash || null,
+          capturedAt: ca.asset.capturedAt,
+          hasHash: !!ca.asset.fileHash,
+          forensicValid: !!ca.asset.fileHash,
+        })),
+      };
+
+      res.json(summary);
+    } catch (error) {
+      console.error("Integrity summary error:", error);
+      res.status(500).json({ error: "Failed to generate integrity summary" });
     }
   });
 

@@ -75,6 +75,17 @@ export const collectionAssets = pgTable("collection_assets", {
   addedAt: timestamp("added_at").defaultNow(),
 });
 
+// Audit trail for chain-of-custody tracking
+export const evidenceAuditTrail = pgTable("evidence_audit_trail", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  assetId: varchar("asset_id").notNull().references(() => evidenceAssets.id),
+  eventType: text("event_type").notNull(), // "created", "accessed", "verified", "exported", "linked"
+  eventTimestamp: timestamp("event_timestamp").notNull().defaultNow(),
+  userId: text("user_id"), // who performed the action
+  eventMetadata: jsonb("event_metadata"), // additional context about the event
+  ipAddress: text("ip_address"), // optional IP tracking
+});
+
 export type EvidenceRecord = typeof evidenceRecords.$inferSelect;
 export type AnalysisResult = typeof analysisResults.$inferSelect;
 export type SearchQuery = typeof searchQueries.$inferSelect;

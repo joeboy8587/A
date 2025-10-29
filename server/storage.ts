@@ -20,6 +20,7 @@ import { db } from "./db";
 import { eq, desc, sql, like, or } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { evidenceAggregator, type UnifiedEvidence } from "./evidence-aggregator";
+import { cryptoIntegrity } from "./crypto-integrity";
 
 export interface IStorage {
   // Evidence Records
@@ -174,10 +175,47 @@ export class DatabaseStorage implements IStorage {
   // Evidence Assets
   async createAsset(asset: InsertEvidenceAsset): Promise<EvidenceAsset> {
     const id = randomUUID();
+    
+    // Automatically fetch SHA-256 hash from external database for forensic integrity
+    let fileHash = asset.fileHash;
+    if (!fileHash && asset.storageLocation) {
+      const hashResult = await cryptoIntegrity.generateHashFromExternalFile(asset.storageLocation);
+      if (hashResult) {
+        fileHash = hashResult.sha256;
+      }
+    }
+    
+    // FORENSIC REQUIREMENT: Refuse creation if real file hash unavailable
+    // Metadata-based hashes are NOT acceptable - they don't prove file integrity
+    // Only actual SHA-256 digests of file content are forensically valid
+    if (!fileHash) {
+      throw new Error(
+        `FORENSIC INTEGRITY VIOLATION: Cannot create asset "${asset.fileName}" - ` +
+        `no SHA-256 hash found in external database (file_registry). ` +
+        `Forensic-grade evidence requires actual file content hashes, not metadata substitutes. ` +
+        `Please ensure this file has been properly hashed in the source database before linking.`
+      );
+    }
+    
     const [created] = await db
       .insert(evidenceAssets)
-      .values({ ...asset, id })
+      .values({ ...asset, id, fileHash })
       .returning();
+    
+    // Log creation event in audit trail for chain-of-custody
+    await cryptoIntegrity.logAuditEvent({
+      assetId: created.id,
+      eventType: "created",
+      metadata: {
+        assetType: created.assetType,
+        fileName: created.fileName,
+        sha256: fileHash,
+        capturedAt: created.capturedAt,
+        hashSource: "file_registry",
+        forensicGrade: true,
+      },
+    });
+    
     return created;
   }
 
@@ -263,6 +301,18 @@ export class DatabaseStorage implements IStorage {
       .insert(collectionAssets)
       .values({ ...link, id })
       .returning();
+    
+    // Log linking event in audit trail
+    await cryptoIntegrity.logAuditEvent({
+      assetId: link.assetId,
+      eventType: "linked",
+      metadata: {
+        collectionId: link.collectionId,
+        displayOrder: link.displayOrder,
+        caption: link.caption,
+      },
+    });
+    
     return created;
   }
 

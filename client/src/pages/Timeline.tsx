@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Calendar, FileText, Image, Activity, Radar, ChevronRight } from "lucide-react";
 import { format } from "date-fns";
+import { IntegrityVerification } from "@/components/IntegrityVerification";
 
 interface EvidenceAsset {
   id: string;
@@ -180,6 +181,11 @@ export default function Timeline() {
                   </p>
                 </div>
               )}
+
+              {/* Cryptographic Integrity Verification */}
+              <div className="pt-2 border-t">
+                <IntegrityVerification collectionId={collection.id} />
+              </div>
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">No assets linked yet</p>
