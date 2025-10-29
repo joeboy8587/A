@@ -397,7 +397,8 @@ export class EvidenceAggregator {
           aircraft_registration,
           aircraft_type
         FROM live_flight_detections_rows
-        WHERE weaviate_id IS NOT NULL
+        WHERE screenshot_filename IS NOT NULL 
+          OR weaviate_id IS NOT NULL
         ORDER BY detected_at DESC
         LIMIT $1
       `, [limit]);
@@ -411,7 +412,7 @@ export class EvidenceAggregator {
         aircraftType: row.aircraft_type,
       }));
     } catch (err) {
-      console.error('Error fetching flight screenshots:', err);
+      console.error('Error fetching flight screenshots from live_flight_detections_rows:', err);
       return [];
     }
   }

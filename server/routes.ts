@@ -4,6 +4,11 @@ import { storage } from "./storage";
 import { analyzeLegalActionability, searchEvidence } from "./ai";
 import { getJosiahResponse, saveConversation, getChatHistory, getJosiahSettings } from "./josiah";
 import { evidenceAggregator } from "./evidence-aggregator";
+import { 
+  insertEvidenceAssetSchema, 
+  insertEvidenceCollectionSchema, 
+  insertCollectionAssetSchema 
+} from "@shared/schema";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Dashboard stats endpoint
@@ -411,6 +416,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // === EVIDENCE LINKING ENDPOINTS ===
   
+  // Create a new evidence asset
+  app.post("/api/assets", async (req, res) => {
+    try {
+      const validated = insertEvidenceAssetSchema.parse(req.body);
+      const asset = await storage.createAsset(validated);
+      res.json(asset);
+    } catch (error: any) {
+      console.error("Asset creation error:", error);
+      if (error.name === "ZodError") {
+        res.status(400).json({ error: "Invalid asset data", details: error.errors });
+      } else {
+        res.status(500).json({ error: "Failed to create asset" });
+      }
+    }
+  });
+
   // Get all evidence assets
   app.get("/api/assets", async (req, res) => {
     try {
@@ -421,17 +442,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Assets fetch error:", error);
       res.status(500).json({ error: "Failed to fetch assets" });
-    }
-  });
-
-  // Create a new evidence asset (external URL or file reference)
-  app.post("/api/assets", async (req, res) => {
-    try {
-      const asset = await storage.createAsset(req.body);
-      res.json(asset);
-    } catch (error) {
-      console.error("Asset creation error:", error);
-      res.status(500).json({ error: "Failed to create asset" });
     }
   });
 
@@ -460,6 +470,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Create a new evidence collection
+  app.post("/api/collections", async (req, res) => {
+    try {
+      const validated = insertEvidenceCollectionSchema.parse(req.body);
+      const collection = await storage.createCollection(validated);
+      res.json(collection);
+    } catch (error: any) {
+      console.error("Collection creation error:", error);
+      if (error.name === "ZodError") {
+        res.status(400).json({ error: "Invalid collection data", details: error.errors });
+      } else {
+        res.status(500).json({ error: "Failed to create collection" });
+      }
+    }
+  });
+
   // Get all evidence collections
   app.get("/api/collections", async (req, res) => {
     try {
@@ -469,17 +495,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Collections fetch error:", error);
       res.status(500).json({ error: "Failed to fetch collections" });
-    }
-  });
-
-  // Create a new evidence collection
-  app.post("/api/collections", async (req, res) => {
-    try {
-      const collection = await storage.createCollection(req.body);
-      res.json(collection);
-    } catch (error) {
-      console.error("Collection creation error:", error);
-      res.status(500).json({ error: "Failed to create collection" });
     }
   });
 
@@ -522,16 +537,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Add an asset to a collection
   app.post("/api/collections/:id/assets", async (req, res) => {
     try {
-      const link = await storage.addAssetToCollection({
+      const linkData = {
         collectionId: req.params.id,
         assetId: req.body.assetId,
         displayOrder: req.body.displayOrder,
         caption: req.body.caption,
-      });
+      };
+      const validated = insertCollectionAssetSchema.parse(linkData);
+      const link = await storage.addAssetToCollection(validated);
       res.json(link);
-    } catch (error) {
+    } catch (error: any) {
       console.error("Asset link creation error:", error);
-      res.status(500).json({ error: "Failed to add asset to collection" });
+      if (error.name === "ZodError") {
+        res.status(400).json({ error: "Invalid link data", details: error.errors });
+      } else {
+        res.status(500).json({ error: "Failed to add asset to collection" });
+      }
     }
   });
 
