@@ -6,6 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { Scale, FileText, Download, Heart, AlertCircle, CheckCircle2, Shield } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Textarea } from "@/components/ui/textarea";
+import { generateLegalPDF } from "@/lib/pdfGenerator";
+import { useToast } from "@/hooks/use-toast";
 
 interface LegalNarrative {
   summary: string;
@@ -34,6 +36,7 @@ export default function Legal() {
   const [customQuery, setCustomQuery] = useState("");
   const [askingJosiah, setAskingJosiah] = useState(false);
   const [josiahExplanation, setJosiahExplanation] = useState("");
+  const { toast } = useToast();
 
   const { data: narrative, isLoading } = useQuery<LegalNarrative>({
     queryKey: ["/api/legal/narrative"],
@@ -69,6 +72,28 @@ export default function Legal() {
       console.error("Ask Josiah error:", error);
       setJosiahExplanation("I'm having trouble responding right now. Please try asking again in a moment.");
       setAskingJosiah(false);
+    },
+  });
+
+  const generatePDFMutation = useMutation({
+    mutationFn: async (type: 'comprehensive' | 'summary') => {
+      const response = await apiRequest("POST", "/api/legal/generate-pdf", { type });
+      return await response.json();
+    },
+    onSuccess: (pdfData) => {
+      const filename = generateLegalPDF(pdfData);
+      toast({
+        title: "PDF Generated",
+        description: `Downloaded: ${filename}`,
+      });
+    },
+    onError: (error) => {
+      console.error("PDF generation error:", error);
+      toast({
+        title: "PDF Generation Failed",
+        description: "Unable to generate PDF. Please try again.",
+        variant: "destructive",
+      });
     },
   });
 
@@ -303,26 +328,81 @@ export default function Legal() {
         )}
       </Card>
 
-      {/* Evidence Packets */}
+      {/* Evidence Packets & PDF Downloads */}
       <Card className="p-6 border-2 border-secondary">
         <div className="flex items-center justify-between mb-4">
           <div>
             <h2 className="text-sm font-bold font-mono uppercase tracking-wider text-secondary">
-              EVIDENCE PACKETS
+              LEGAL DOCUMENTATION
             </h2>
             <p className="text-xs text-muted-foreground font-mono mt-1">
-              Export organized evidence for legal/advocacy outreach
+              Download professional PDF documents for attorney/advocacy outreach
             </p>
           </div>
+        </div>
+
+        {/* PDF Generation Section */}
+        <div className="mb-6">
+          <h3 className="text-xs font-mono font-bold mb-3 text-muted-foreground uppercase">
+            GENERATE PDF DOCUMENTS
+          </h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <Card className="p-4 border border-card-border">
+              <div className="mb-3">
+                <p className="font-mono font-bold text-sm mb-1">Comprehensive Legal Report</p>
+                <p className="text-xs text-muted-foreground">
+                  Full evidence documentation with statistics, key findings, and sample records. 
+                  Best for attorney review and case documentation.
+                </p>
+              </div>
+              <Button
+                onClick={() => generatePDFMutation.mutate('comprehensive')}
+                disabled={generatePDFMutation.isPending}
+                size="sm"
+                className="w-full"
+                data-testid="button-download-comprehensive-pdf"
+              >
+                <Download className="w-4 h-4 mr-2" />
+                {generatePDFMutation.isPending ? "GENERATING..." : "DOWNLOAD COMPREHENSIVE PDF"}
+              </Button>
+            </Card>
+
+            <Card className="p-4 border border-card-border">
+              <div className="mb-3">
+                <p className="font-mono font-bold text-sm mb-1">Executive Summary</p>
+                <p className="text-xs text-muted-foreground">
+                  Concise overview of evidence strength and actionability. 
+                  Best for quick advocacy outreach and initial consultations.
+                </p>
+              </div>
+              <Button
+                onClick={() => generatePDFMutation.mutate('summary')}
+                disabled={generatePDFMutation.isPending}
+                variant="outline"
+                size="sm"
+                className="w-full"
+                data-testid="button-download-summary-pdf"
+              >
+                <Download className="w-4 h-4 mr-2" />
+                {generatePDFMutation.isPending ? "GENERATING..." : "DOWNLOAD SUMMARY PDF"}
+              </Button>
+            </Card>
+          </div>
+        </div>
+
+        {/* Evidence Packets Section */}
+        <h3 className="text-xs font-mono font-bold mb-3 text-muted-foreground uppercase flex items-center justify-between">
+          <span>DATA PACKETS (JSON FORMAT)</span>
           <div className="flex gap-2">
             <Button
               onClick={() => generatePacketMutation.mutate("full")}
               disabled={generatePacketMutation.isPending}
               size="sm"
+              variant="outline"
               data-testid="button-generate-full-packet"
             >
               <FileText className="w-4 h-4 mr-2" />
-              FULL PACKET
+              FULL
             </Button>
             <Button
               onClick={() => generatePacketMutation.mutate("actionable")}
@@ -332,10 +412,10 @@ export default function Legal() {
               data-testid="button-generate-actionable-packet"
             >
               <Shield className="w-4 h-4 mr-2" />
-              ACTIONABLE ONLY
+              ACTIONABLE
             </Button>
           </div>
-        </div>
+        </h3>
 
         <div className="space-y-2">
           {packets.length > 0 ? (

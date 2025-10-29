@@ -271,7 +271,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           total: stats.totalRecords,
           actionable: stats.actionableEvidence,
           strengthDistribution: stats.strengthDistribution,
-          categoryBreakdown: stats.categoryBreakdown
+          categoryBreakdown: stats.categories
         },
         sampleEvidence: records.slice(0, 20), // Top 20 records for PDF
         narrative: {
@@ -312,10 +312,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         recordsByMonth[month] = (recordsByMonth[month] || 0) + 1;
         
         // Group by type
-        recordsByType[record.type] = (recordsByType[record.type] || 0) + 1;
+        recordsByType[record.recordType] = (recordsByType[record.recordType] || 0) + 1;
         
         // Group by strength
-        recordsByStrength[record.strength] = (recordsByStrength[record.strength] || 0) + 1;
+        const strength = record.legalStrength || 'unknown';
+        recordsByStrength[strength] = (recordsByStrength[strength] || 0) + 1;
       });
 
       // Calculate trends
