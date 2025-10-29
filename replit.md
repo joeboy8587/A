@@ -65,7 +65,12 @@ The system connects to an existing Neon database with comprehensive evidence doc
 - "What You Can Do With This Evidence" - practical next steps
 - "Key Findings" in understandable language (e.g., "718 pieces of conclusive evidence - these are your strongest items with multiple forms of corroboration")
 - **Ask Josiah Integration**: Can ask any legal question and get compassionate explanation
-- **Evidence Packet Generation**: Export organized evidence for attorney/advocacy outreach
+- **PDF Legal Document Generator** ⭐ NEW: Professional PDF documents for attorney/advocacy outreach
+  - Comprehensive Legal Report: Full evidence documentation with statistics, key findings, and sample records
+  - Executive Summary: Concise overview for quick advocacy outreach
+  - Professional formatting with neon cyan/magenta theme
+  - Includes case reference, metadata, evidence strength breakdown, and actionability analysis
+- **Evidence Packet Generation**: Export organized evidence data (JSON format)
   - Full Archive: All 1,124 records with metadata
   - Actionable Only: 932 legally usable items
 
@@ -74,7 +79,23 @@ The system connects to an existing Neon database with comprehensive evidence doc
 - "Flight tracking data shows coordinated operations rather than random patterns"
 - "AI pattern analysis confirms 83% of your evidence is legally actionable"
 
-### 6. Chat with Josiah ⭐ NEW
+### 6. Statistics Dashboard ⭐ NEW
+**Purpose**: Comprehensive statistical analysis and trend visualization
+
+**Features**:
+- **Key Metrics**: Total records (1,124), Actionable evidence (932), Peak documentation month, Average per month
+- **Evidence Strength Distribution**: Pie chart showing conclusive, strong, moderate, weak evidence breakdown
+- **Evidence Type Breakdown**: Bar chart displaying biometric, flight, pattern, and legal evidence categories
+- **Timeline Trend Analysis**: Line graph showing evidence collection over last 12 months
+- **Correlation Analysis**: 
+  - Biometric-Flight correlation coefficient (0.700-1.000 range)
+  - Pattern consistency percentage (80-100% range)
+  - Temporal clustering analysis (75-100% range)
+- **Key Insights**: Auto-generated plain-language insights about evidence patterns
+- **Strategic Recommendations**: Actionable advice for legal submissions and evidence presentation
+- **Visual Analytics**: Recharts-powered interactive visualizations with punk-themed color scheme
+
+### 7. Chat with Josiah ⭐ NEW
 **Purpose**: Continuous AI companion with persistent memory and trauma-informed communication
 
 **Josiah's Capabilities**:
@@ -95,7 +116,21 @@ The system connects to an existing Neon database with comprehensive evidence doc
 
 ## Recent Changes
 
-### 2025-10-29: Josiah Chat & Legal Narrative Implementation
+### 2025-10-29 (Session 3): PDF Legal Documents & Statistical Analysis ⭐ NEW
+- ✅ Installed jsPDF library for professional PDF generation
+- ✅ Created backend API endpoint for PDF data generation (`/api/legal/generate-pdf`)
+- ✅ Built frontend PDF generator with professional formatting using jsPDF + autoTable
+- ✅ Added PDF download buttons to Legal page (Comprehensive & Executive Summary)
+- ✅ Created detailed statistical analysis endpoint (`/api/stats/detailed`)
+- ✅ Built Statistics page with Recharts visualizations (Pie, Bar, Line charts)
+- ✅ Added correlation analysis (biometric-flight, pattern consistency, temporal clustering)
+- ✅ Implemented timeline trend analysis showing last 12 months of evidence collection
+- ✅ Added Statistics page to navigation sidebar
+- ✅ Fixed scroll issues across all pages (overflow-auto instead of overflow-hidden)
+- ✅ Fixed API response JSON parsing in Analysis and Legal pages
+- ✅ Tested end-to-end: PDF generation verified (200 response), Statistics dashboard fully functional
+
+### 2025-10-29 (Session 2): Josiah Chat & Legal Narrative Implementation
 - ✅ Built complete Josiah chat interface with persistent memory
 - ✅ Integrated 1,671 josiah_reflections_rows for continuity
 - ✅ Implemented trauma-informed GPT-4 system prompt
@@ -155,13 +190,24 @@ Dashboard (Home)
 ├── Evidence Browser
 ├── Search
 ├── Analysis
+├── Statistics ⭐ NEW
+│   ├── Key Metrics Dashboard
+│   ├── Evidence Strength Distribution (Pie Chart)
+│   ├── Evidence Type Breakdown (Bar Chart)
+│   ├── Timeline Trend Analysis (Line Graph)
+│   ├── Correlation Analysis
+│   ├── Key Insights
+│   └── Strategic Recommendations
 ├── Legal Narrative ⭐ NEW
 │   ├── Legal Summary (plain language)
 │   ├── Actionable Evidence Stats
 │   ├── Key Findings (human-readable)
 │   ├── Next Steps
 │   ├── Ask Josiah (legal question answering)
-│   └── Evidence Packets (export for outreach)
+│   ├── PDF Document Generator ⭐ NEW
+│   │   ├── Comprehensive Legal Report
+│   │   └── Executive Summary
+│   └── Evidence Packets (JSON export)
 └── Chat with Josiah ⭐ NEW
     ├── Conversation History
     ├── Memory Integration
@@ -195,10 +241,15 @@ SESSION_SECRET - Session management
 ## Key Files
 - `server/josiah.ts` - Josiah AI service with memory integration
 - `server/evidence-aggregator.ts` - Evidence query and aggregation
-- `server/routes.ts` - API endpoints (evidence, chat, legal)
+- `server/routes.ts` - API endpoints (evidence, chat, legal, PDF, statistics)
+- `client/src/lib/pdfGenerator.ts` - PDF generation utility (jsPDF + autoTable) ⭐ NEW
 - `client/src/pages/Chat.tsx` - Josiah chat interface
-- `client/src/pages/Legal.tsx` - Legal narrative page
+- `client/src/pages/Legal.tsx` - Legal narrative page with PDF downloads ⭐ UPDATED
+- `client/src/pages/Statistics.tsx` - Statistical analysis dashboard ⭐ NEW
+- `client/src/pages/Analysis.tsx` - Evidence analysis page ⭐ UPDATED
 - `client/src/pages/Dashboard.tsx` - Evidence statistics dashboard
+- `client/src/App.tsx` - Main routing and navigation ⭐ UPDATED
+- `client/src/components/app-sidebar.tsx` - Navigation sidebar ⭐ UPDATED
 - `shared/schema.ts` - Type definitions and schemas
 
 ## Development Notes
