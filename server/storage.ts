@@ -3,9 +3,18 @@ import {
   type AnalysisResult,
   type InsertEvidenceRecord,
   type InsertAnalysisResult,
+  type EvidenceAsset,
+  type EvidenceCollection,
+  type CollectionAsset,
+  type InsertEvidenceAsset,
+  type InsertEvidenceCollection,
+  type InsertCollectionAsset,
   evidenceRecords,
   analysisResults,
   searchQueries,
+  evidenceAssets,
+  evidenceCollections,
+  collectionAssets,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, sql, like, or } from "drizzle-orm";
@@ -38,6 +47,30 @@ export interface IStorage {
   // Search History
   saveSearchQuery(query: string, filters: any[], resultCount: number): Promise<void>;
   getSearchHistory(limit?: number): Promise<Array<{ id: string; query: string; createdAt: string }>>;
+  
+  // Evidence Assets (files and URLs)
+  createAsset(asset: InsertEvidenceAsset): Promise<EvidenceAsset>;
+  getAsset(id: string): Promise<EvidenceAsset | undefined>;
+  getAllAssets(limit?: number, assetType?: string): Promise<EvidenceAsset[]>;
+  deleteAsset(id: string): Promise<void>;
+  
+  // Evidence Collections (linked evidence bundles)
+  createCollection(collection: InsertEvidenceCollection): Promise<EvidenceCollection>;
+  getCollection(id: string): Promise<EvidenceCollection | undefined>;
+  getAllCollections(limit?: number): Promise<EvidenceCollection[]>;
+  updateCollection(id: string, updates: Partial<InsertEvidenceCollection>): Promise<EvidenceCollection>;
+  deleteCollection(id: string): Promise<void>;
+  
+  // Collection-Asset Links
+  addAssetToCollection(link: InsertCollectionAsset): Promise<CollectionAsset>;
+  getCollectionAssets(collectionId: string): Promise<Array<CollectionAsset & { asset: EvidenceAsset }>>;
+  removeAssetFromCollection(collectionId: string, assetId: string): Promise<void>;
+  
+  // Full collection with all assets
+  getCollectionWithAssets(collectionId: string): Promise<{
+    collection: EvidenceCollection;
+    assets: Array<{ asset: EvidenceAsset; caption?: string; displayOrder?: number }>;
+  } | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -136,6 +169,142 @@ export class DatabaseStorage implements IStorage {
       // Return empty array if table doesn't exist
       return [];
     }
+  }
+
+  // Evidence Assets
+  async createAsset(asset: InsertEvidenceAsset): Promise<EvidenceAsset> {
+    const id = randomUUID();
+    const [created] = await db
+      .insert(evidenceAssets)
+      .values({ ...asset, id })
+      .returning();
+    return created;
+  }
+
+  async getAsset(id: string): Promise<EvidenceAsset | undefined> {
+    const [asset] = await db
+      .select()
+      .from(evidenceAssets)
+      .where(eq(evidenceAssets.id, id));
+    return asset;
+  }
+
+  async getAllAssets(limit: number = 100, assetType?: string): Promise<EvidenceAsset[]> {
+    let query = db
+      .select()
+      .from(evidenceAssets)
+      .orderBy(desc(evidenceAssets.uploadedAt))
+      .limit(limit);
+    
+    if (assetType) {
+      query = query.where(eq(evidenceAssets.assetType, assetType)) as any;
+    }
+    
+    return await query;
+  }
+
+  async deleteAsset(id: string): Promise<void> {
+    await db
+      .delete(evidenceAssets)
+      .where(eq(evidenceAssets.id, id));
+  }
+
+  // Evidence Collections
+  async createCollection(collection: InsertEvidenceCollection): Promise<EvidenceCollection> {
+    const id = randomUUID();
+    const [created] = await db
+      .insert(evidenceCollections)
+      .values({ ...collection, id })
+      .returning();
+    return created;
+  }
+
+  async getCollection(id: string): Promise<EvidenceCollection | undefined> {
+    const [collection] = await db
+      .select()
+      .from(evidenceCollections)
+      .where(eq(evidenceCollections.id, id));
+    return collection;
+  }
+
+  async getAllCollections(limit: number = 100): Promise<EvidenceCollection[]> {
+    return await db
+      .select()
+      .from(evidenceCollections)
+      .orderBy(desc(evidenceCollections.createdAt))
+      .limit(limit);
+  }
+
+  async updateCollection(id: string, updates: Partial<InsertEvidenceCollection>): Promise<EvidenceCollection> {
+    const [updated] = await db
+      .update(evidenceCollections)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(evidenceCollections.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteCollection(id: string): Promise<void> {
+    // First delete all collection-asset links
+    await db
+      .delete(collectionAssets)
+      .where(eq(collectionAssets.collectionId, id));
+    
+    // Then delete the collection
+    await db
+      .delete(evidenceCollections)
+      .where(eq(evidenceCollections.id, id));
+  }
+
+  // Collection-Asset Links
+  async addAssetToCollection(link: InsertCollectionAsset): Promise<CollectionAsset> {
+    const id = randomUUID();
+    const [created] = await db
+      .insert(collectionAssets)
+      .values({ ...link, id })
+      .returning();
+    return created;
+  }
+
+  async getCollectionAssets(collectionId: string): Promise<Array<CollectionAsset & { asset: EvidenceAsset }>> {
+    const results = await db
+      .select()
+      .from(collectionAssets)
+      .innerJoin(evidenceAssets, eq(collectionAssets.assetId, evidenceAssets.id))
+      .where(eq(collectionAssets.collectionId, collectionId))
+      .orderBy(collectionAssets.displayOrder);
+    
+    return results.map(r => ({
+      ...r.collection_assets,
+      asset: r.evidence_assets,
+    }));
+  }
+
+  async removeAssetFromCollection(collectionId: string, assetId: string): Promise<void> {
+    await db
+      .delete(collectionAssets)
+      .where(
+        sql`${collectionAssets.collectionId} = ${collectionId} AND ${collectionAssets.assetId} = ${assetId}`
+      );
+  }
+
+  async getCollectionWithAssets(collectionId: string): Promise<{
+    collection: EvidenceCollection;
+    assets: Array<{ asset: EvidenceAsset; caption?: string; displayOrder?: number }>;
+  } | undefined> {
+    const collection = await this.getCollection(collectionId);
+    if (!collection) return undefined;
+    
+    const linkedAssets = await this.getCollectionAssets(collectionId);
+    
+    return {
+      collection,
+      assets: linkedAssets.map(la => ({
+        asset: la.asset,
+        caption: la.caption || undefined,
+        displayOrder: la.displayOrder || undefined,
+      })),
+    };
   }
 }
 

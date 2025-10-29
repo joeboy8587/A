@@ -369,6 +369,154 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // === EVIDENCE LINKING ENDPOINTS ===
+  
+  // Get all evidence assets
+  app.get("/api/assets", async (req, res) => {
+    try {
+      const assetType = req.query.assetType as string | undefined;
+      const limit = parseInt(req.query.limit as string) || 100;
+      const assets = await storage.getAllAssets(limit, assetType);
+      res.json(assets);
+    } catch (error) {
+      console.error("Assets fetch error:", error);
+      res.status(500).json({ error: "Failed to fetch assets" });
+    }
+  });
+
+  // Create a new evidence asset (external URL or file reference)
+  app.post("/api/assets", async (req, res) => {
+    try {
+      const asset = await storage.createAsset(req.body);
+      res.json(asset);
+    } catch (error) {
+      console.error("Asset creation error:", error);
+      res.status(500).json({ error: "Failed to create asset" });
+    }
+  });
+
+  // Get a single asset
+  app.get("/api/assets/:id", async (req, res) => {
+    try {
+      const asset = await storage.getAsset(req.params.id);
+      if (!asset) {
+        return res.status(404).json({ error: "Asset not found" });
+      }
+      res.json(asset);
+    } catch (error) {
+      console.error("Asset fetch error:", error);
+      res.status(500).json({ error: "Failed to fetch asset" });
+    }
+  });
+
+  // Delete an asset
+  app.delete("/api/assets/:id", async (req, res) => {
+    try {
+      await storage.deleteAsset(req.params.id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Asset deletion error:", error);
+      res.status(500).json({ error: "Failed to delete asset" });
+    }
+  });
+
+  // Get all evidence collections
+  app.get("/api/collections", async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 100;
+      const collections = await storage.getAllCollections(limit);
+      res.json(collections);
+    } catch (error) {
+      console.error("Collections fetch error:", error);
+      res.status(500).json({ error: "Failed to fetch collections" });
+    }
+  });
+
+  // Create a new evidence collection
+  app.post("/api/collections", async (req, res) => {
+    try {
+      const collection = await storage.createCollection(req.body);
+      res.json(collection);
+    } catch (error) {
+      console.error("Collection creation error:", error);
+      res.status(500).json({ error: "Failed to create collection" });
+    }
+  });
+
+  // Get a single collection with all its assets
+  app.get("/api/collections/:id", async (req, res) => {
+    try {
+      const collectionData = await storage.getCollectionWithAssets(req.params.id);
+      if (!collectionData) {
+        return res.status(404).json({ error: "Collection not found" });
+      }
+      res.json(collectionData);
+    } catch (error) {
+      console.error("Collection fetch error:", error);
+      res.status(500).json({ error: "Failed to fetch collection" });
+    }
+  });
+
+  // Update a collection
+  app.patch("/api/collections/:id", async (req, res) => {
+    try {
+      const updated = await storage.updateCollection(req.params.id, req.body);
+      res.json(updated);
+    } catch (error) {
+      console.error("Collection update error:", error);
+      res.status(500).json({ error: "Failed to update collection" });
+    }
+  });
+
+  // Delete a collection
+  app.delete("/api/collections/:id", async (req, res) => {
+    try {
+      await storage.deleteCollection(req.params.id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Collection deletion error:", error);
+      res.status(500).json({ error: "Failed to delete collection" });
+    }
+  });
+
+  // Add an asset to a collection
+  app.post("/api/collections/:id/assets", async (req, res) => {
+    try {
+      const link = await storage.addAssetToCollection({
+        collectionId: req.params.id,
+        assetId: req.body.assetId,
+        displayOrder: req.body.displayOrder,
+        caption: req.body.caption,
+      });
+      res.json(link);
+    } catch (error) {
+      console.error("Asset link creation error:", error);
+      res.status(500).json({ error: "Failed to add asset to collection" });
+    }
+  });
+
+  // Get all assets in a collection
+  app.get("/api/collections/:id/assets", async (req, res) => {
+    try {
+      const assets = await storage.getCollectionAssets(req.params.id);
+      res.json(assets);
+    } catch (error) {
+      console.error("Collection assets fetch error:", error);
+      res.status(500).json({ error: "Failed to fetch collection assets" });
+    }
+  });
+
+  // Remove an asset from a collection
+  app.delete("/api/collections/:collectionId/assets/:assetId", async (req, res) => {
+    try {
+      await storage.removeAssetFromCollection(req.params.collectionId, req.params.assetId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Asset removal error:", error);
+      res.status(500).json({ error: "Failed to remove asset from collection" });
+    }
+  });
+
   const httpServer = createServer(app);
 
   return httpServer;
