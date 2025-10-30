@@ -147,3 +147,64 @@ export const insertImportedEvidenceSchema = createInsertSchema(importedEvidence)
   importedAt: true,
 });
 export type InsertImportedEvidence = z.infer<typeof insertImportedEvidenceSchema>;
+
+// Narrative passages from user's writings (chapters, sections)
+export const narrativePassages = pgTable("narrative_passages", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  title: text("title").notNull(), // e.g., "Chapter 6: Operation Echo Convergence"
+  content: text("content").notNull(), // full text of the passage
+  chapterNumber: integer("chapter_number"), // optional chapter ordering
+  sourceDocument: text("source_document"), // e.g., "Built from Ash"
+  keyMoments: jsonb("key_moments"), // extracted key moments/evidence references
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+// Links between narrative passages and evidence records
+export const narrativeEvidenceLinks = pgTable("narrative_evidence_links", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  narrativeId: varchar("narrative_id").notNull().references(() => narrativePassages.id),
+  evidenceType: text("evidence_type").notNull(), // "flight_screenshot", "threat_event", "timeline_event", "imported_evidence"
+  evidenceId: varchar("evidence_id"), // ID in respective evidence table
+  linkType: text("link_type").notNull(), // "direct_reference", "temporal_correlation", "pattern_match"
+  contextSnippet: text("context_snippet"), // snippet from narrative showing the connection
+  confidence: real("confidence"), // 0-1 confidence score for automated links
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// Generated legal documents
+export const legalDocuments = pgTable("legal_documents", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  documentType: text("document_type").notNull(), // "prosecutor_brief", "legal_complaint", "evidence_summary", "jury_presentation"
+  title: text("title").notNull(),
+  content: text("content").notNull(), // generated legal document content
+  narrativeSource: jsonb("narrative_source"), // IDs of narrative passages used
+  evidenceSource: jsonb("evidence_source"), // IDs of evidence records used
+  statistics: jsonb("statistics"), // key stats included in document
+  legalCitations: jsonb("legal_citations"), // relevant statutes and case law
+  generatedAt: timestamp("generated_at").notNull().defaultNow(),
+  exportedAt: timestamp("exported_at"), // when document was exported as PDF
+});
+
+export type NarrativePassage = typeof narrativePassages.$inferSelect;
+export type NarrativeEvidenceLink = typeof narrativeEvidenceLinks.$inferSelect;
+export type LegalDocument = typeof legalDocuments.$inferSelect;
+
+export const insertNarrativePassageSchema = createInsertSchema(narrativePassages).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+export type InsertNarrativePassage = z.infer<typeof insertNarrativePassageSchema>;
+
+export const insertNarrativeEvidenceLinkSchema = createInsertSchema(narrativeEvidenceLinks).omit({
+  id: true,
+  createdAt: true,
+});
+export type InsertNarrativeEvidenceLink = z.infer<typeof insertNarrativeEvidenceLinkSchema>;
+
+export const insertLegalDocumentSchema = createInsertSchema(legalDocuments).omit({
+  id: true,
+  generatedAt: true,
+});
+export type InsertLegalDocument = z.infer<typeof insertLegalDocumentSchema>;
