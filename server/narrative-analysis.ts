@@ -90,7 +90,7 @@ Return analysis in JSON format.`;
     const nNumberPattern = /N\d{1,5}[A-Z]{0,2}/g;
     const aircraftMatches = text.match(nNumberPattern);
     if (aircraftMatches) {
-      aircraft.push(...new Set(aircraftMatches));
+      aircraft.push(...Array.from(new Set(aircraftMatches)));
     }
 
     // Extract dates and times
@@ -98,7 +98,7 @@ Return analysis in JSON format.`;
       /(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},?\s+\d{4}|\d{1,2}\/\d{1,2}\/\d{2,4}|\d{4}-\d{2}-\d{2}/g;
     const dateMatches = text.match(datePattern);
     if (dateMatches) {
-      timestamps.push(...new Set(dateMatches));
+      timestamps.push(...Array.from(new Set(dateMatches)));
     }
 
     // Extract common locations mentioned in the narrative
