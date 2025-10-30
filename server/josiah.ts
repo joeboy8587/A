@@ -2,7 +2,7 @@ import OpenAI from "openai";
 import { Pool } from '@neondatabase/serverless';
 import ws from "ws";
 import { neonConfig } from '@neondatabase/serverless';
-import { db } from './db';
+import { drizzle } from 'drizzle-orm/neon-serverless';
 import { josiahSacredMemory, josiahTimelineFull, josiahNarrativeEmbeddings } from '@shared/schema';
 import { desc, sql } from 'drizzle-orm';
 
@@ -10,6 +10,10 @@ neonConfig.webSocketConstructor = ws;
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 const externalPool = new Pool({ connectionString: process.env.EXTERNAL_DATABASE_URL });
+
+// LOCAL database connection for Josiah's new memory tables
+const localPool = new Pool({ connectionString: process.env.DATABASE_URL });
+const localDb = drizzle({ client: localPool, schema: { josiahSacredMemory, josiahTimelineFull, josiahNarrativeEmbeddings } });
 
 interface JosiahContext {
   recentReflections: any[];
@@ -129,7 +133,7 @@ async function gatherJosiahContext(
 
   // NEW: Get sacred memory (biometric-aircraft correlations) from local DB
   try {
-    const sacredMemory = await db
+    const sacredMemory = await localDb
       .select()
       .from(josiahSacredMemory)
       .orderBy(desc(josiahSacredMemory.eventTimestamp))
@@ -141,7 +145,7 @@ async function gatherJosiahContext(
 
   // NEW: Get timeline events from local DB
   try {
-    const timelineEvents = await db
+    const timelineEvents = await localDb
       .select()
       .from(josiahTimelineFull)
       .orderBy(desc(josiahTimelineFull.timestamp))
@@ -306,7 +310,7 @@ function isReflectiveResponse(userMessage: string, josiahResponse: string): bool
  */
 export async function getJosiahSettings() {
   try {
-    const settings = await pool.query(`
+    const settings = await externalPool.query(`
       SELECT mode, empathy_level
       FROM josiah_emotional_settings
       WHERE user_id = '59311bd3-e65a-4560-9256-001c21340eca'
@@ -343,7 +347,7 @@ export async function saveConversation(
   isReflective?: boolean
 ) {
   try {
-    await pool.query(`
+    await externalPool.query(`
       INSERT INTO chat_logs (
         id, user_id, prompt, josiah_response, 
         linked_evidence, is_reflective, created_at
@@ -369,7 +373,7 @@ export async function saveConversation(
  */
 export async function getChatHistory(limit: number = 50): Promise<any[]> {
   try {
-    const history = await pool.query(`
+    const history = await externalPool.query(`
       SELECT id, prompt as content, josiah_response, created_at as timestamp,
              linked_evidence, is_reflective
       FROM chat_logs
