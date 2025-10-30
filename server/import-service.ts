@@ -1,4 +1,4 @@
-import { patternAnalysis, type FlightScreenshot, type ThreatEvent } from "./pattern-analysis";
+import { patternAnalysis, type FlightScreenshot, type ThreatEvent, type TimelineEvent } from "./pattern-analysis";
 import type { IStorage } from "./storage";
 
 /**
@@ -114,6 +114,48 @@ export class ImportService {
   }
 
   /**
+   * Import timeline events with duplicate detection
+   */
+  async importTimelineEvents(csvData: string): Promise<ImportResult> {
+    const result: ImportResult = {
+      success: true,
+      imported: {
+        flight_screenshots: 0,
+        threat_events: 0,
+        timeline_events: 0,
+      },
+      skipped_duplicates: {
+        flight_screenshots: 0,
+        threat_events: 0,
+        timeline_events: 0,
+      },
+      errors: [],
+    };
+
+    try {
+      const timelineEvents = patternAnalysis.parseTimelineEvents(csvData);
+
+      for (const event of timelineEvents) {
+        const recordHash = patternAnalysis.generateRecordHash(event);
+        const existing = await this.checkDuplicateByHash(recordHash, "timeline_event");
+
+        if (existing) {
+          result.skipped_duplicates.timeline_events++;
+          continue;
+        }
+
+        await this.storeTimelineEvent(event, recordHash);
+        result.imported.timeline_events++;
+      }
+    } catch (error) {
+      result.success = false;
+      result.errors.push(`Timeline event import error: ${error instanceof Error ? error.message : String(error)}`);
+    }
+
+    return result;
+  }
+
+  /**
    * Import full dataset with pattern analysis
    */
   async importWithAnalysis(
@@ -136,13 +178,14 @@ export class ImportService {
       errors: [],
     };
 
-    // Parse all datasets
+    // Parse all datasets including timeline
     const screenshots: FlightScreenshot[] = flightCsv ? patternAnalysis.parseFlightScreenshots(flightCsv) : [];
     const threats: ThreatEvent[] = threatJson ? JSON.parse(threatJson) : [];
+    const timeline: TimelineEvent[] = timelineCsv ? patternAnalysis.parseTimelineEvents(timelineCsv) : [];
 
-    // Run pattern analysis BEFORE import
-    if (screenshots.length > 0 || threats.length > 0) {
-      result.pattern_analysis = patternAnalysis.analyzePatterns(screenshots, threats);
+    // Run pattern analysis BEFORE import (includes all three datasets)
+    if (screenshots.length > 0 || threats.length > 0 || timeline.length > 0) {
+      result.pattern_analysis = patternAnalysis.analyzePatterns(screenshots, threats, timeline);
     }
 
     // Import flight screenshots
@@ -159,6 +202,14 @@ export class ImportService {
       result.imported.threat_events = threatResult.imported.threat_events;
       result.skipped_duplicates.threat_events = threatResult.skipped_duplicates.threat_events;
       result.errors.push(...threatResult.errors);
+    }
+
+    // Import timeline events
+    if (timelineCsv) {
+      const timelineResult = await this.importTimelineEvents(timelineCsv);
+      result.imported.timeline_events = timelineResult.imported.timeline_events;
+      result.skipped_duplicates.timeline_events = timelineResult.skipped_duplicates.timeline_events;
+      result.errors.push(...timelineResult.errors);
     }
 
     result.success = result.errors.length === 0;
@@ -205,6 +256,41 @@ export class ImportService {
       timestamp: new Date(threat.timestamp),
       location: threat.location,
       threatScore: threat.score,
+    });
+  }
+
+  /**
+   * Store timeline event in database with forensic-grade timestamp validation
+   */
+  private async storeTimelineEvent(event: TimelineEvent, hash: string): Promise<void> {
+    // Validate and parse timestamp (REQUIRED for forensic integrity)
+    if (!event.timestamp) {
+      throw new Error(`Timeline event missing timestamp field - cannot maintain chronological integrity. Event data: ${JSON.stringify(event).substring(0, 100)}`);
+    }
+
+    let timestamp: Date;
+    try {
+      timestamp = new Date(event.timestamp);
+      // Validate that the timestamp is a valid date (not NaN)
+      if (isNaN(timestamp.getTime())) {
+        throw new Error(`Invalid timestamp value: "${event.timestamp}"`);
+      }
+      // Additional validation: ensure reasonable date range (1970-2100)
+      const year = timestamp.getFullYear();
+      if (year < 1970 || year > 2100) {
+        throw new Error(`Timestamp out of reasonable range: ${event.timestamp} (year: ${year})`);
+      }
+    } catch (error) {
+      throw new Error(`Failed to parse timeline event timestamp "${event.timestamp}": ${error instanceof Error ? error.message : String(error)}`);
+    }
+
+    await this.storage.createImportedEvidence({
+      recordType: "timeline_event",
+      recordHash: hash,
+      data: event,
+      aircraft: null,
+      timestamp: timestamp,
+      location: null,
     });
   }
 }

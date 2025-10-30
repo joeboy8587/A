@@ -144,6 +144,73 @@ export class PatternAnalysisService {
   }
 
   /**
+   * Parse timeline CSV into TimelineEvent objects with field normalization
+   */
+  parseTimelineEvents(csvData: string): TimelineEvent[] {
+    const lines = csvData.split("\n");
+    if (lines.length < 2) return [];
+
+    const headers = this.parseCSVLine(lines[0]).map(h => h.trim());
+    const events: TimelineEvent[] = [];
+
+    // Helper to normalize header names for comparison (lowercase + strip non-alphanumeric)
+    const normalizeHeader = (h: string) => h.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+    // Detect timestamp column using priority-based matching
+    // Priority 1: Explicit time/date keywords (highest confidence)
+    const highPriorityKeywords = ['timestamp', 'datetime', 'eventtime', 'eventdate', 'occurredat', 'createdat'];
+    // Priority 2: Time/date words that need validation
+    const mediumPriorityKeywords = ['time', 'date', 'occurred', 'created'];
+    
+    const timestampIndex = headers.findIndex((h, idx) => {
+      const normalized = normalizeHeader(h);
+      const original = h.toLowerCase();
+      
+      // Priority 1: High-confidence timestamp headers
+      if (highPriorityKeywords.some(keyword => normalized.includes(keyword))) {
+        return true;
+      }
+      
+      // Priority 2: Validate that it's not metadata (avoid "Created By", "Date of Birth", etc.)
+      if (mediumPriorityKeywords.some(keyword => normalized.includes(keyword))) {
+        // Exclude if it contains non-time words like "by", "of", "name"
+        const excludeWords = ['by', 'name', 'user', 'person', 'author'];
+        if (!excludeWords.some(exclude => original.includes(exclude))) {
+          return true;
+        }
+      }
+      
+      // Standalone "time" or "date" (exact match only)
+      return normalized === 'time' || normalized === 'date';
+    });
+
+    for (let i = 1; i < lines.length; i++) {
+      if (!lines[i].trim()) continue;
+
+      const values = this.parseCSVLine(lines[i]);
+      if (values.length !== headers.length) continue;
+
+      const event: TimelineEvent = {};
+      
+      // Normalize timestamp field to canonical "timestamp" key
+      if (timestampIndex >= 0 && values[timestampIndex]?.trim()) {
+        event.timestamp = values[timestampIndex].trim();
+      }
+
+      // Store all other fields as-is
+      headers.forEach((header, index) => {
+        if (index !== timestampIndex) {
+          event[header] = values[index].trim();
+        }
+      });
+
+      events.push(event);
+    }
+
+    return events;
+  }
+
+  /**
    * Analyze multi-factor patterns across all datasets
    */
   analyzePatterns(
@@ -153,10 +220,27 @@ export class PatternAnalysisService {
   ): PatternAnalysisResult {
     const analysisTimestamp = new Date().toISOString();
 
-    // Calculate data integrity hash
+    // Calculate data integrity hash from actual serialized content (forensic-grade)
+    const canonicalData = {
+      screenshots: screenshots.map(s => ({
+        filename: s.filename,
+        timestamp: s.timestamp,
+        aircraft_reg: s.aircraft_reg || '',
+        altitude: s.altitude || 0
+      })).sort((a, b) => a.filename.localeCompare(b.filename)),
+      threats: threats.map(t => ({
+        timestamp: t.timestamp,
+        aircraft_id: t.aircraft_id,
+        score: t.score,
+        location: t.location
+      })).sort((a, b) => a.timestamp.localeCompare(b.timestamp)),
+      timeline: (timeline || []).map(t => t).sort((a, b) => 
+        (a.timestamp || '').localeCompare(b.timestamp || '')
+      )
+    };
     const dataHash = crypto
       .createHash("sha256")
-      .update(JSON.stringify({ screenshots: screenshots.length, threats: threats.length }))
+      .update(JSON.stringify(canonicalData))
       .digest("hex");
 
     // Extract unique aircraft
@@ -170,10 +254,13 @@ export class PatternAnalysisService {
       }
     });
 
-    // Calculate date range
+    // Calculate date range including timeline events
     const allDates = [
       ...screenshots.map((s) => new Date(s.timestamp)),
       ...threats.map((t) => new Date(t.timestamp)),
+      ...(timeline || [])
+        .filter((t) => t.timestamp)
+        .map((t) => new Date(t.timestamp!)),
     ].filter((d) => !isNaN(d.getTime()));
 
     const dateRange = {
@@ -188,15 +275,15 @@ export class PatternAnalysisService {
       low: threats.filter((t) => t.score < 50).length,
     };
 
-    // Temporal clustering analysis
-    const temporalPatterns = this.analyzeTemporalClusters(screenshots, threats);
+    // Temporal clustering analysis (include timeline events)
+    const temporalPatterns = this.analyzeTemporalClusters(screenshots, threats, timeline);
 
     // Flight-to-Threat correlations
     const correlations = this.analyzeFlightThreatCorrelations(screenshots, threats);
 
-    // Multi-factor insights
-    const coordinated = this.detectCoordinatedOperations(screenshots, threats);
-    const proximity = this.analyzeProximityPatterns(screenshots, threats);
+    // Multi-factor insights (include timeline events)
+    const coordinated = this.detectCoordinatedOperations(screenshots, threats, timeline);
+    const proximity = this.analyzeProximityPatterns(screenshots, threats, timeline);
 
     return {
       summary: {
@@ -226,28 +313,53 @@ export class PatternAnalysisService {
   }
 
   /**
-   * Analyze temporal clustering of events
+   * Analyze temporal clustering of events (including timeline)
    */
-  private analyzeTemporalClusters(screenshots: FlightScreenshot[], threats: ThreatEvent[]) {
+  private analyzeTemporalClusters(screenshots: FlightScreenshot[], threats: ThreatEvent[], timeline?: TimelineEvent[]) {
     const dailyCounts = new Map<string, Set<string>>();
+    const dailyEventCounts = new Map<string, number>();
 
+    // Process flight screenshots
     screenshots.forEach((s) => {
       const date = s.timestamp.split(" ")[0];
       if (!dailyCounts.has(date)) dailyCounts.set(date, new Set());
       if (s.aircraft_reg) dailyCounts.get(date)!.add(s.aircraft_reg);
+      dailyEventCounts.set(date, (dailyEventCounts.get(date) || 0) + 1);
     });
 
-    const sortedDates = Array.from(dailyCounts.entries())
-      .map(([date, aircraft]) => ({
+    // Process threats
+    threats.forEach((t) => {
+      const date = t.timestamp.split("T")[0];
+      if (!dailyCounts.has(date)) dailyCounts.set(date, new Set());
+      dailyEventCounts.set(date, (dailyEventCounts.get(date) || 0) + 1);
+    });
+
+    // Include timeline events in daily activity counts
+    timeline?.forEach((t) => {
+      if (t.timestamp) {
+        try {
+          const date = new Date(t.timestamp).toISOString().split("T")[0];
+          if (!dailyCounts.has(date)) dailyCounts.set(date, new Set());
+          dailyEventCounts.set(date, (dailyEventCounts.get(date) || 0) + 1);
+        } catch {
+          // Skip invalid timestamps
+        }
+      }
+    });
+
+    // Combine all dates (including timeline-only days)
+    const allDates = Array.from(dailyEventCounts.keys());
+    const sortedDates = allDates
+      .map((date) => ({
         date,
-        count: aircraft.size,
+        count: (dailyCounts.get(date)?.size || 0) + (dailyEventCounts.get(date) || 0),
       }))
       .sort((a, b) => b.count - a.count)
       .slice(0, 10);
 
     return [
       {
-        description: "High-activity surveillance days (most unique aircraft detected)",
+        description: "High-activity surveillance days (aircraft + timeline events detected)",
         aircraft_count: sortedDates.reduce((sum, d) => sum + d.count, 0),
         time_clusters: sortedDates,
       },
@@ -315,9 +427,9 @@ export class PatternAnalysisService {
   }
 
   /**
-   * Detect coordinated multi-aircraft operations
+   * Detect coordinated multi-aircraft operations (including timeline correlation)
    */
-  private detectCoordinatedOperations(screenshots: FlightScreenshot[], threats: ThreatEvent[]) {
+  private detectCoordinatedOperations(screenshots: FlightScreenshot[], threats: ThreatEvent[], timeline?: TimelineEvent[]) {
     const dailyActivity = new Map<string, Set<string>>();
 
     screenshots.forEach((s) => {
@@ -332,26 +444,38 @@ export class PatternAnalysisService {
         const dayThreats = threats.filter((t) => t.timestamp.startsWith(date));
         const maxThreat = Math.max(...dayThreats.map((t) => t.score), 0);
 
+        // Count timeline events on this date
+        const timelineCount =
+          timeline?.filter((t) => {
+            if (!t.timestamp) return false;
+            try {
+              return new Date(t.timestamp).toISOString().split("T")[0] === date;
+            } catch {
+              return false;
+            }
+          }).length || 0;
+
         return {
           date,
           aircraft_involved: Array.from(aircraft),
           threat_level: maxThreat >= 80 ? "CRITICAL" : maxThreat >= 60 ? "HIGH" : "MEDIUM",
-          description: `${aircraft.size} aircraft detected - ${dayThreats.length} threat events logged`,
+          description: `${aircraft.size} aircraft detected - ${dayThreats.length} threat events, ${timelineCount} timeline events logged`,
         };
       })
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   }
 
   /**
-   * Analyze proximity and location patterns
+   * Analyze proximity and location patterns (including timeline events)
    */
-  private analyzeProximityPatterns(screenshots: FlightScreenshot[], threats: ThreatEvent[]) {
+  private analyzeProximityPatterns(screenshots: FlightScreenshot[], threats: ThreatEvent[], timeline?: TimelineEvent[]) {
     const locationStats = new Map<
       string,
       {
         frequency: number;
         altitudes: number[];
         threat_scores: number[];
+        timeline_events: number;
       }
     >();
 
@@ -362,6 +486,7 @@ export class PatternAnalysisService {
           frequency: 0,
           altitudes: [],
           threat_scores: [],
+          timeline_events: 0,
         });
       }
       const stats = locationStats.get(loc)!;
@@ -375,15 +500,33 @@ export class PatternAnalysisService {
           frequency: 0,
           altitudes: [],
           threat_scores: [],
+          timeline_events: 0,
         });
       }
       locationStats.get(t.location)!.threat_scores.push(t.score);
     });
 
+    // Include timeline events if they have location-like fields
+    timeline?.forEach((t) => {
+      // Look for common location field names
+      const location = t.location || t.Location || t.LOCATION || t.place || t.Place;
+      if (location && typeof location === "string") {
+        if (!locationStats.has(location)) {
+          locationStats.set(location, {
+            frequency: 0,
+            altitudes: [],
+            threat_scores: [],
+            timeline_events: 0,
+          });
+        }
+        locationStats.get(location)!.timeline_events++;
+      }
+    });
+
     return Array.from(locationStats.entries())
       .map(([location, stats]) => ({
         location,
-        frequency: stats.frequency,
+        frequency: stats.frequency + stats.timeline_events,
         avg_altitude: stats.altitudes.length > 0 ? Math.round(stats.altitudes.reduce((a, b) => a + b, 0) / stats.altitudes.length) : undefined,
         threat_correlation:
           stats.threat_scores.length > 0 ? stats.threat_scores.reduce((a, b) => a + b, 0) / stats.threat_scores.length : 0,
