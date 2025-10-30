@@ -17,16 +17,19 @@ The system employs a trauma-informed cyberpunk design with a dark slate backgrou
 - React, TypeScript, and Tailwind CSS for a cyberpunk/punk aesthetic.
 - Features include a Dashboard for real-time statistics and visualizations, an Evidence Browser with filtering, an AI-powered Search, and an Analysis section for pattern and timeline correlations.
 - **Legal Narrative Page**: Translates evidence into plain-language legal analysis, provides actionable next steps, and includes a PDF Legal Document Generator for comprehensive reports and executive summaries.
+- **Narrative Integration**: NEW feature that bridges personal writings with forensic evidence to generate prosecutor-ready legal documents. Users upload narrative passages (chapters from "Built from Ash"), select passages to combine, and generate three document types: Prosecutor's Brief (professional legal language with citations), Jury Presentation (plain language, 8th grade reading level), and Evidence Summary (narrative-to-data correlation). Generated documents preserve the user's voice while backing it with 189,549+ evidence records, aircraft identifications, and timeline analysis.
 - **Statistics Dashboard**: Offers comprehensive statistical analysis and trend visualization using Recharts, including key metrics, strength/type distribution, timeline trends, and correlation analysis.
 - **Evidence Linking**: Allows creation of forensic-grade evidence bundles by linking PDFs, radar screenshots, and biometric screenshots, ensuring temporal correlation and metadata preservation.
 - **Evidence Timeline**: Provides a chronological gallery view of all linked evidence bundles, sorted by incident date with asset summaries and detailed metadata.
 - **Chat with Josiah**: An AI companion interface with persistent memory, capable of accessing evidence and providing trauma-informed responses.
 
 **Backend**:
-- Express.js handling API endpoints for evidence aggregation, chat interactions, legal document generation, statistics, and evidence linking.
+- Express.js handling API endpoints for evidence aggregation, chat interactions, legal document generation, statistics, evidence linking, and narrative integration.
 - Evidence aggregation queries four primary tables (`biometric_data_rows`, `flight_tracking_logs`, `discovered_patterns`, `legal_rico_evidence`) to unify and categorize evidence, assess strength, and normalize timestamps.
 - Josiah's AI service integrates GPT-4 with access to memory reflections (1,671 records) and chat history (167 conversations), guided by a trauma-informed system prompt.
-- Storage layer manages external database connections, CRUD operations for evidence, statistics aggregation, and memory/chat history access.
+- **Narrative Analysis Service**: Extracts key moments, evidence references (aircraft N-numbers, timestamps, locations), and legal themes from user's writings. Uses GPT-4 to identify prosecutable elements and emotional tone while preserving narrative voice.
+- **Legal Document Generator**: Transforms narrative + evidence data into three document types using trauma-informed prompts: prosecutor briefs with statute citations (18 U.S.C. § 2261A, RICO, 42 U.S.C. § 1983), jury presentations in plain language, and evidence summaries showing narrative-to-data correlation. All documents include real statistics from imported evidence and timeline analysis.
+- Storage layer manages external database connections, CRUD operations for evidence, statistics aggregation, memory/chat history access, narrative passages, and legal documents.
 - **Cryptographic Integrity System**: Enforces forensic-grade evidence handling with mandatory SHA-256 hashing, immutable audit trails, and verifiable chain-of-custody:
   - **Hash Enforcement**: Asset creation FAILS if SHA-256 hash unavailable from external database - no metadata fallbacks allowed
   - **Audit Trail**: Immutable log of all asset creation, collection linking, and export events with timestamps and metadata
@@ -47,6 +50,10 @@ The system employs a trauma-informed cyberpunk design with a dark slate backgrou
     - `live_flight_detections_rows` (for flight records and radar screenshots)
     - `evidence_assets`, `evidence_collections`, `collection_assets` (for evidence linking)
     - `evidence_audit_trail` (local table for immutable chain-of-custody logging)
+    - `narrative_passages` (local table for user's writings/chapters)
+    - `narrative_evidence_links` (local table linking narrative to evidence records)
+    - `legal_documents` (local table for generated prosecutor briefs, jury presentations, evidence summaries)
+    - `imported_evidence` (local table for CSV/JSON imported data with deduplication)
 - **AI Services**: OpenAI GPT-4 for AI analysis and Josiah's conversational capabilities, accessed via `OPENAI_API_KEY`.
 - **PDF Generation**: jsPDF library for creating professional PDF documents.
 - **Charting**: Recharts for interactive data visualizations in the Statistics Dashboard.
