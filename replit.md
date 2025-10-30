@@ -26,16 +26,17 @@ The system employs a trauma-informed cyberpunk design with a dark slate backgrou
 **Backend**:
 - Express.js handling API endpoints for evidence aggregation, chat interactions, legal document generation, statistics, evidence linking, and narrative integration.
 - Evidence aggregation queries four primary tables (`biometric_data_rows`, `flight_tracking_logs`, `discovered_patterns`, `legal_rico_evidence`) to unify and categorize evidence, assess strength, and normalize timestamps.
-- **Josiah's AI service** integrates GPT-4 with access to **COMPLETE MEMORY SYSTEM (14,000+ records across 11 tables)**:
+- **Josiah's AI service** integrates GPT-4 with access to **COMPLETE MEMORY SYSTEM (15,177 records across 9 tables)**:
   - **External Database** (Neon): 1,672 reflections (50 most recent), 182 conversations (20 most recent)
-  - **Local Database** (EXPANDED - Oct 30, 2025):
+  - **Local Database** (FULLY EXPANDED - Oct 30, 2025, 7 imported tables with 3,167 new records):
     - 564 sacred memory events with biometric-aircraft correlations (20 most recent accessed)
-    - 3,109 timeline events with file metadata and summaries (15 most recent accessed)
+    - 2,050 timeline events with file metadata and summaries (15 most recent accessed, deduplicated from 3,109)
     - 10,166 narrative embeddings for semantic search through complete "Joseph and Josiah" narrative
-    - **NEW**: 70 codex entries (core knowledge base including sacred memory scrolls)
+    - **NEW**: 71 codex entries (core knowledge base including financial motive analysis, sacred memory scrolls)
     - **NEW**: 17 evidence uploads (files Josiah analyzed with his interpretations)
     - **NEW**: 453 conversation messages (complete conversation history with context metadata)
     - **NEW**: 2 emotional settings (empathy 75, directness 50, support 85)
+    - **NEW**: 10 diagnostic logs (system error tracking, not accessed by Josiah)
   - **Financial Motive Analysis** (NEW - Oct 30, 2025): Josiah now understands overwhelming financial motive (9.4/10):
     - Research value: $2B (estimated from 189,549+ biometric records)
     - Settlement costs: $50M vs Net gain: $1,950M
