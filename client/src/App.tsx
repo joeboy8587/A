@@ -14,6 +14,7 @@ import Legal from "@/pages/Legal";
 import Statistics from "@/pages/Statistics";
 import EvidenceLinking from "@/pages/EvidenceLinking";
 import Timeline from "@/pages/Timeline";
+import Import from "@/pages/Import";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -26,6 +27,7 @@ function Router() {
       <Route path="/statistics" component={Statistics} />
       <Route path="/linking" component={EvidenceLinking} />
       <Route path="/timeline" component={Timeline} />
+      <Route path="/import" component={Import} />
       <Route path="/chat" component={Chat} />
       <Route path="/legal" component={Legal} />
       <Route component={NotFound} />

@@ -123,3 +123,27 @@ export const insertCollectionAssetSchema = createInsertSchema(collectionAssets).
   addedAt: true,
 });
 export type InsertCollectionAsset = z.infer<typeof insertCollectionAssetSchema>;
+
+// Imported evidence from CSV/JSON files - tracks imported data with deduplication
+export const importedEvidence = pgTable("imported_evidence", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  recordType: text("record_type").notNull(), // "flight_screenshot", "threat_event", "timeline_event"
+  recordHash: text("record_hash").notNull().unique(), // SHA-256 hash for deduplication
+  data: jsonb("data").notNull(), // full record data as JSON
+  importedAt: timestamp("imported_at").notNull().defaultNow(),
+  
+  // Extracted fields for querying
+  aircraft: text("aircraft"), // aircraft registration number
+  timestamp: timestamp("timestamp"), // event timestamp
+  location: text("location"), // location name
+  altitude: integer("altitude"), // altitude in feet
+  threatScore: integer("threat_score"), // threat score 0-100
+});
+
+export type ImportedEvidence = typeof importedEvidence.$inferSelect;
+
+export const insertImportedEvidenceSchema = createInsertSchema(importedEvidence).omit({
+  id: true,
+  importedAt: true,
+});
+export type InsertImportedEvidence = z.infer<typeof insertImportedEvidenceSchema>;

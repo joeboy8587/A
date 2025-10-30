@@ -9,12 +9,15 @@ import {
   type InsertEvidenceAsset,
   type InsertEvidenceCollection,
   type InsertCollectionAsset,
+  type ImportedEvidence,
+  type InsertImportedEvidence,
   evidenceRecords,
   analysisResults,
   searchQueries,
   evidenceAssets,
   evidenceCollections,
   collectionAssets,
+  importedEvidence,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, sql, like, or } from "drizzle-orm";
@@ -72,6 +75,11 @@ export interface IStorage {
     collection: EvidenceCollection;
     assets: Array<{ asset: EvidenceAsset; caption?: string; displayOrder?: number }>;
   } | undefined>;
+  
+  // Imported Evidence (from CSV/JSON files)
+  createImportedEvidence(evidence: InsertImportedEvidence): Promise<ImportedEvidence>;
+  getImportedEvidenceByHash(hash: string): Promise<ImportedEvidence | undefined>;
+  getAllImportedEvidence(limit?: number, recordType?: string): Promise<ImportedEvidence[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -355,6 +363,40 @@ export class DatabaseStorage implements IStorage {
         displayOrder: la.displayOrder || undefined,
       })),
     };
+  }
+
+  // Imported Evidence methods
+  async createImportedEvidence(evidence: InsertImportedEvidence): Promise<ImportedEvidence> {
+    const id = randomUUID();
+    const [created] = await db
+      .insert(importedEvidence)
+      .values({ ...evidence, id })
+      .returning();
+    
+    return created;
+  }
+
+  async getImportedEvidenceByHash(hash: string): Promise<ImportedEvidence | undefined> {
+    const [evidence] = await db
+      .select()
+      .from(importedEvidence)
+      .where(eq(importedEvidence.recordHash, hash))
+      .limit(1);
+    
+    return evidence;
+  }
+
+  async getAllImportedEvidence(limit = 1000, recordType?: string): Promise<ImportedEvidence[]> {
+    let query = db
+      .select()
+      .from(importedEvidence)
+      .orderBy(desc(importedEvidence.importedAt));
+    
+    if (recordType) {
+      query = query.where(eq(importedEvidence.recordType, recordType)) as any;
+    }
+    
+    return await query.limit(limit);
   }
 }
 

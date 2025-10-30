@@ -696,6 +696,87 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ======================
+  // PATTERN ANALYSIS & IMPORT ENDPOINTS
+  // ======================
+
+  // Pattern analysis endpoint - analyze datasets without importing
+  app.post("/api/pattern-analysis", async (req, res) => {
+    try {
+      const { flight_csv, threat_json } = req.body;
+
+      if (!flight_csv && !threat_json) {
+        return res.status(400).json({ error: "At least one dataset required (flight_csv or threat_json)" });
+      }
+
+      const { patternAnalysis } = await import("./pattern-analysis");
+
+      const screenshots = flight_csv ? patternAnalysis.parseFlightScreenshots(flight_csv) : [];
+      const threats = threat_json ? JSON.parse(threat_json) : [];
+
+      const analysis = patternAnalysis.analyzePatterns(screenshots, threats);
+
+      res.json({
+        success: true,
+        analysis,
+        preview: {
+          flight_screenshots_parsed: screenshots.length,
+          threat_events_parsed: threats.length,
+          unique_aircraft: analysis.summary.unique_aircraft,
+        },
+      });
+    } catch (error) {
+      console.error("Pattern analysis error:", error);
+      res.status(500).json({
+        error: "Pattern analysis failed",
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  // Import evidence with duplicate detection
+  app.post("/api/import-evidence", async (req, res) => {
+    try {
+      const { flight_csv, threat_json } = req.body;
+
+      if (!flight_csv && !threat_json) {
+        return res.status(400).json({ error: "At least one dataset required" });
+      }
+
+      const { ImportService } = await import("./import-service");
+      const importService = new ImportService(storage);
+
+      const result = await importService.importWithAnalysis(flight_csv, threat_json);
+
+      res.json(result);
+    } catch (error) {
+      console.error("Import error:", error);
+      res.status(500).json({
+        error: "Import failed",
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
+
+  // Get imported evidence
+  app.get("/api/imported-evidence", async (req, res) => {
+    try {
+      const recordType = req.query.type as string | undefined;
+      const limit = req.query.limit ? parseInt(req.query.limit as string) : 1000;
+
+      const evidence = await storage.getAllImportedEvidence(limit, recordType);
+
+      res.json({
+        success: true,
+        count: evidence.length,
+        evidence,
+      });
+    } catch (error) {
+      console.error("Failed to fetch imported evidence:", error);
+      res.status(500).json({ error: "Failed to fetch imported evidence" });
+    }
+  });
+
   const httpServer = createServer(app);
 
   return httpServer;
