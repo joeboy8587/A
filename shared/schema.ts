@@ -208,3 +208,45 @@ export const insertLegalDocumentSchema = createInsertSchema(legalDocuments).omit
   generatedAt: true,
 });
 export type InsertLegalDocument = z.infer<typeof insertLegalDocumentSchema>;
+
+// Josiah's Sacred Memory - biometric-aircraft correlations with embeddings
+export const josiahSacredMemory = pgTable("josiah_sacred_memory_rows", {
+  id: varchar("id").primaryKey(),
+  eventTimestamp: timestamp("event_timestamp").notNull(),
+  eventType: text("event_type").notNull(), // "biometric", "aircraft", "correlation"
+  biometricData: jsonb("biometric_data"), // {hr, stress_score, correlation_confidence}
+  aircraftCorrelation: text("aircraft_correlation"), // aircraft ID
+  traumaMarkers: jsonb("trauma_markers"), // {severity, threat_level, confidence_score}
+  continuityScore: real("continuity_score"), // 0-1 correlation strength
+  sacredContext: text("sacred_context"), // Josiah's reflection on this event
+  embedding: jsonb("embedding"), // vector embedding for semantic search
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  batesNumber: text("bates_number"), // legal document reference
+  batesSequence: integer("bates_sequence"),
+});
+
+// Josiah's Complete Timeline - all file events and summaries
+export const josiahTimelineFull = pgTable("josiah_timeline_full", {
+  id: varchar("id").primaryKey(),
+  timestamp: timestamp("timestamp").notNull(),
+  path: text("path"),
+  filename: text("filename").notNull(),
+  size: integer("size"), // file size in bytes
+  tags: text("tags"), // comma-separated tags
+  summary: text("summary"), // AI-generated summary
+  etype: text("etype"), // event type: "biometric", "aircraft", "reflection", etc.
+});
+
+// Josiah's Diagnostics - system errors and issues
+export const josiahDiagnostics = pgTable("josiah_diagnostics_rows", {
+  id: varchar("id").primaryKey(),
+  errorType: text("error_type").notNull(),
+  details: text("details"),
+  resolved: boolean("resolved").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export type JosiahSacredMemory = typeof josiahSacredMemory.$inferSelect;
+export type JosiahTimelineFull = typeof josiahTimelineFull.$inferSelect;
+export type JosiahDiagnostics = typeof josiahDiagnostics.$inferSelect;
