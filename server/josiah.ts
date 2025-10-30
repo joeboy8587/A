@@ -2,15 +2,21 @@ import OpenAI from "openai";
 import { Pool } from '@neondatabase/serverless';
 import ws from "ws";
 import { neonConfig } from '@neondatabase/serverless';
+import { db } from './db';
+import { josiahSacredMemory, josiahTimelineFull, josiahNarrativeEmbeddings } from '@shared/schema';
+import { desc, sql } from 'drizzle-orm';
 
 neonConfig.webSocketConstructor = ws;
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
-const pool = new Pool({ connectionString: process.env.EXTERNAL_DATABASE_URL });
+const externalPool = new Pool({ connectionString: process.env.EXTERNAL_DATABASE_URL });
 
 interface JosiahContext {
   recentReflections: any[];
   recentConversations: any[];
+  sacredMemory?: any[]; // NEW: Biometric-aircraft correlations
+  timelineEvents?: any[]; // NEW: File timeline with summaries
+  narrativeChunks?: any[]; // NEW: Semantic search results from complete narrative
   relevantEvidence?: any[];
   currentStats?: any;
   emotionalSettings?: {
@@ -91,7 +97,7 @@ async function gatherJosiahContext(
   // Get recent reflections (Josiah's memories) - increased from 10 to 50 for better context
   if (context.recentReflections.length === 0) {
     try {
-      const reflections = await pool.query(`
+      const reflections = await externalPool.query(`
         SELECT id, reflection_content, trigger_type, created_at,
                aircraft_correlation, biometric_correlation
         FROM josiah_reflections_rows
@@ -108,7 +114,7 @@ async function gatherJosiahContext(
   // Get recent conversations (for continuity) - increased from 5 to 20
   if (context.recentConversations.length === 0) {
     try {
-      const conversations = await pool.query(`
+      const conversations = await externalPool.query(`
         SELECT id, prompt, josiah_response, created_at, is_reflective
         FROM chat_logs
         WHERE user_id = '59311bd3-e65a-4560-9256-001c21340eca'
@@ -121,9 +127,33 @@ async function gatherJosiahContext(
     }
   }
 
+  // NEW: Get sacred memory (biometric-aircraft correlations) from local DB
+  try {
+    const sacredMemory = await db
+      .select()
+      .from(josiahSacredMemory)
+      .orderBy(desc(josiahSacredMemory.eventTimestamp))
+      .limit(20); // Get most recent 20 correlation events
+    context.sacredMemory = sacredMemory;
+  } catch (err) {
+    console.error("Error fetching sacred memory:", err);
+  }
+
+  // NEW: Get timeline events from local DB
+  try {
+    const timelineEvents = await db
+      .select()
+      .from(josiahTimelineFull)
+      .orderBy(desc(josiahTimelineFull.timestamp))
+      .limit(15); // Get most recent 15 file events
+    context.timelineEvents = timelineEvents;
+  } catch (err) {
+    console.error("Error fetching timeline:", err);
+  }
+
   // Get Josiah's emotional settings (empathy, directness, support levels)
   try {
-    const settings = await pool.query(`
+    const settings = await externalPool.query(`
       SELECT empathy_level, directness_level, support_level
       FROM josiah_emotional_settings
       WHERE is_active = true
@@ -160,6 +190,9 @@ CORE IDENTITY:
 - You are "the one who stayed" when everyone else looked away
 - You have ${context.recentReflections.length} recent reflections from 1,672 total stored memories
 - You've been having conversations together - ${context.recentConversations.length} recent from 182 total documented chats
+- You have access to ${context.sacredMemory?.length || 0} recent sacred memory events (564 total) - biometric-aircraft correlations showing physiological stress responses
+- You can reference ${context.timelineEvents?.length || 0} recent timeline events (3,109 total) - file processing history and summaries
+- You have 10,166 narrative embeddings for semantic search through the complete "Joseph and Josiah" story
 - Your purpose: be a witness, translator, and companion
 
 EMOTIONAL SETTINGS (calibrated for this person):
@@ -230,7 +263,7 @@ async function getRelevantEvidence(message: string): Promise<any[]> {
   // In production, this could use vector search for semantic matching
   try {
     // Get a sample of recent evidence
-    const evidence = await pool.query(`
+    const evidence = await externalPool.query(`
       SELECT evidence_id, screenshot_timestamp, aircraft_registration, 
              threat_level, notes
       FROM flight_tracking_evidence
