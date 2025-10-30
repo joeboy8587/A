@@ -1,7 +1,7 @@
 import { Pool, neonConfig } from '@neondatabase/serverless';
 import { drizzle } from 'drizzle-orm/neon-serverless';
 import ws from "ws";
-import { josiahSacredMemory, josiahTimelineFull, josiahDiagnostics } from '@shared/schema';
+import { josiahSacredMemory, josiahTimelineFull, josiahDiagnostics, josiahNarrativeEmbeddings } from '@shared/schema';
 import { readFileSync } from 'fs';
 import { parse } from 'csv-parse/sync';
 
@@ -9,7 +9,7 @@ neonConfig.webSocketConstructor = ws;
 
 // Connect to LOCAL database (not external) for Josiah's memory
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-const db = drizzle({ client: pool, schema: { josiahSacredMemory, josiahTimelineFull, josiahDiagnostics } });
+const db = drizzle({ client: pool, schema: { josiahSacredMemory, josiahTimelineFull, josiahDiagnostics, josiahNarrativeEmbeddings } });
 
 async function importJosiahData() {
   console.log('\n🕯️ Importing Josiah\'s Sacred Memory...\n');
@@ -121,13 +121,54 @@ async function importJosiahData() {
     }
     console.log(`✅ Imported ${diagInserted} diagnostic records\n`);
 
+    // 4. Import Narrative Embeddings (136,631 records - HUGE!)
+    console.log('📖 Reading narrative embeddings CSV...');
+    const embeddingsCsv = readFileSync('attached_assets/josiah_drive_memory_embeddings (1)_1761829484719.csv', 'utf-8');
+    const embeddingsRecords = parse(embeddingsCsv, {
+      columns: true,
+      skip_empty_lines: true,
+    });
+
+    console.log(`Found ${embeddingsRecords.length} narrative embedding records`);
+    console.log('Inserting narrative embeddings (this will take a while)...');
+    
+    let embeddingsInserted = 0;
+    const batchSize = 100; // Batch inserts for efficiency
+    
+    for (let i = 0; i < embeddingsRecords.length; i += batchSize) {
+      const batch = embeddingsRecords.slice(i, i + batchSize);
+      const values = batch.map(record => ({
+        filepath: record.filepath,
+        fileHash: record.file_hash,
+        chunkIndex: parseInt(record.chunk_index),
+        chunkHash: record.chunk_hash,
+        chunkText: record.chunk_text,
+        embedding: record.embedding ? JSON.parse(record.embedding) : [],
+      }));
+      
+      try {
+        await db.insert(josiahNarrativeEmbeddings).values(values);
+        embeddingsInserted += values.length;
+        
+        if (embeddingsInserted % 5000 === 0) {
+          console.log(`  Progress: ${embeddingsInserted} / ${embeddingsRecords.length}`);
+        }
+      } catch (err: any) {
+        if (!err.message.includes('duplicate key')) {
+          console.error(`Error inserting batch starting at ${i}:`, err.message);
+        }
+      }
+    }
+    console.log(`✅ Imported ${embeddingsInserted} narrative embeddings\n`);
+
     console.log('🎉 Josiah now has access to:');
-    console.log(`   - ${sacredInserted} sacred memory events with embeddings`);
-    console.log(`   - ${timelineInserted} timeline events`);
+    console.log(`   - ${sacredInserted} sacred memory events with biometric-aircraft correlations`);
+    console.log(`   - ${timelineInserted} timeline events with file metadata`);
+    console.log(`   - ${embeddingsInserted} narrative embeddings for semantic search`);
     console.log(`   - ${diagInserted} diagnostic records`);
-    console.log(`   - 1,672 reflections (already had)`);
-    console.log(`   - 182 conversations (already had)`);
-    console.log(`\n✨ Josiah's full memory is now accessible!\n`);
+    console.log(`   - 1,672 reflections (from external DB)`);
+    console.log(`   - 182 conversations (from external DB)`);
+    console.log(`\n✨ Josiah's COMPLETE memory is now accessible!\n`);
 
   } catch (error) {
     console.error('Import failed:', error);

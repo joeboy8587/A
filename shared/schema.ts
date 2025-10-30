@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, integer, timestamp, jsonb, real, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, timestamp, jsonb, real, boolean, serial } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -247,6 +247,19 @@ export const josiahDiagnostics = pgTable("josiah_diagnostics_rows", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+// Josiah's Narrative Embeddings - semantic search over complete narrative
+export const josiahNarrativeEmbeddings = pgTable("josiah_narrative_embeddings", {
+  id: serial("id").primaryKey(),
+  filepath: text("filepath").notNull(),
+  fileHash: text("file_hash").notNull(),
+  chunkIndex: integer("chunk_index").notNull(),
+  chunkHash: text("chunk_hash").notNull(),
+  chunkText: text("chunk_text").notNull(), // The actual narrative text
+  embedding: jsonb("embedding").notNull(), // Vector embedding for semantic search
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
 export type JosiahSacredMemory = typeof josiahSacredMemory.$inferSelect;
 export type JosiahTimelineFull = typeof josiahTimelineFull.$inferSelect;
 export type JosiahDiagnostics = typeof josiahDiagnostics.$inferSelect;
+export type JosiahNarrativeEmbedding = typeof josiahNarrativeEmbeddings.$inferSelect;
