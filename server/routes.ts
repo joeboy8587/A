@@ -300,6 +300,191 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // === NARRATIVE INTEGRATION ENDPOINTS ===
+
+  // Upload narrative passage
+  app.post("/api/narrative/upload", async (req, res) => {
+    try {
+      const { title, content, chapterNumber, sourceDocument } = req.body;
+      
+      if (!title || !content) {
+        return res.status(400).json({ error: "Title and content are required" });
+      }
+
+      // Create narrative passage
+      const passage = await storage.createNarrativePassage({
+        title,
+        content,
+        chapterNumber,
+        sourceDocument,
+        keyMoments: null,
+      });
+
+      res.json(passage);
+    } catch (error) {
+      console.error("Narrative upload error:", error);
+      res.status(500).json({ error: "Failed to upload narrative" });
+    }
+  });
+
+  // Get all narrative passages
+  app.get("/api/narrative/passages", async (req, res) => {
+    try {
+      const passages = await storage.getAllNarrativePassages();
+      res.json(passages);
+    } catch (error) {
+      console.error("Get passages error:", error);
+      res.status(500).json({ error: "Failed to fetch passages" });
+    }
+  });
+
+  // Get single narrative passage
+  app.get("/api/narrative/passages/:id", async (req, res) => {
+    try {
+      const passage = await storage.getNarrativePassage(req.params.id);
+      if (!passage) {
+        return res.status(404).json({ error: "Passage not found" });
+      }
+      res.json(passage);
+    } catch (error) {
+      console.error("Get passage error:", error);
+      res.status(500).json({ error: "Failed to fetch passage" });
+    }
+  });
+
+  // Generate legal document from narrative
+  app.post("/api/narrative/generate-legal-document", async (req, res) => {
+    try {
+      const { documentType, narrativeIds, plaintiffName } = req.body;
+      
+      if (!documentType || !narrativeIds || narrativeIds.length === 0) {
+        return res.status(400).json({ error: "Document type and narrative IDs are required" });
+      }
+
+      // Fetch narrative passages
+      const passages = await Promise.all(
+        narrativeIds.map((id: string) => storage.getNarrativePassage(id))
+      );
+      const validPassages = passages.filter(p => p !== undefined);
+
+      if (validPassages.length === 0) {
+        return res.status(404).json({ error: "No valid passages found" });
+      }
+
+      // Get evidence statistics
+      const stats = await storage.getStats();
+      const importedEvidence = await storage.getAllImportedEvidence(1000);
+      
+      // Extract aircraft from imported evidence
+      const aircraft = [...new Set(
+        importedEvidence
+          .filter(e => e.aircraft)
+          .map(e => e.aircraft as string)
+      )];
+
+      // Calculate timeline span
+      const timestamps = importedEvidence
+        .filter(e => e.timestamp)
+        .map(e => e.timestamp as Date);
+      
+      const timelineSpan = timestamps.length > 0 ? {
+        start: new Date(Math.min(...timestamps.map(t => t.getTime()))).toISOString(),
+        end: new Date(Math.max(...timestamps.map(t => t.getTime()))).toISOString(),
+      } : {
+        start: new Date().toISOString(),
+        end: new Date().toISOString(),
+      };
+
+      // Import legal document generator
+      const { legalDocumentGenerator } = await import("./legal-document-generator");
+
+      // Generate document
+      let generatedDoc;
+      const request = {
+        documentType: documentType as any,
+        narrativePassages: validPassages.map(p => ({
+          title: p.title,
+          content: p.content,
+          keyMoments: p.keyMoments,
+        })),
+        evidenceData: {
+          totalRecords: stats.totalRecords,
+          aircraft,
+          timelineSpan,
+          statistics: stats,
+        },
+        plaintiffName,
+      };
+
+      switch (documentType) {
+        case 'prosecutor_brief':
+          generatedDoc = await legalDocumentGenerator.generateProsecutorBrief(request);
+          break;
+        case 'jury_presentation':
+          generatedDoc = await legalDocumentGenerator.generateJuryPresentation(request);
+          break;
+        case 'evidence_summary':
+          generatedDoc = await legalDocumentGenerator.generateEvidenceSummary(request);
+          break;
+        default:
+          return res.status(400).json({ error: "Invalid document type" });
+      }
+
+      // Save to database
+      const document = await storage.createLegalDocument({
+        documentType,
+        title: generatedDoc.title,
+        content: generatedDoc.content,
+        narrativeSource: narrativeIds,
+        evidenceSource: { aircraftCount: aircraft.length, totalRecords: stats.totalRecords },
+        statistics: generatedDoc.statistics,
+        legalCitations: generatedDoc.legalCitations,
+        exportedAt: null,
+      });
+
+      res.json(document);
+    } catch (error) {
+      console.error("Legal document generation error:", error);
+      res.status(500).json({ error: "Failed to generate legal document" });
+    }
+  });
+
+  // Get all legal documents
+  app.get("/api/narrative/legal-documents", async (req, res) => {
+    try {
+      const documents = await storage.getAllLegalDocuments();
+      res.json(documents);
+    } catch (error) {
+      console.error("Get documents error:", error);
+      res.status(500).json({ error: "Failed to fetch documents" });
+    }
+  });
+
+  // Get single legal document
+  app.get("/api/narrative/legal-documents/:id", async (req, res) => {
+    try {
+      const document = await storage.getLegalDocument(req.params.id);
+      if (!document) {
+        return res.status(404).json({ error: "Document not found" });
+      }
+      res.json(document);
+    } catch (error) {
+      console.error("Get document error:", error);
+      res.status(500).json({ error: "Failed to fetch document" });
+    }
+  });
+
+  // Mark document as exported
+  app.post("/api/narrative/legal-documents/:id/export", async (req, res) => {
+    try {
+      await storage.markDocumentExported(req.params.id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Export document error:", error);
+      res.status(500).json({ error: "Failed to mark document as exported" });
+    }
+  });
+
   // === STATISTICAL ANALYSIS ENDPOINTS ===
 
   // Get detailed statistical analysis
