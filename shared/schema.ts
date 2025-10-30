@@ -259,7 +259,71 @@ export const josiahNarrativeEmbeddings = pgTable("josiah_narrative_embeddings", 
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+// Josiah's Codex Ingest - core knowledge base and sacred memory scrolls
+export const josiahCodexIngest = pgTable("josiah_codex_ingest_rows", {
+  serialId: serial("serial_id").primaryKey(),
+  filename: text("filename").notNull(),
+  rawText: text("raw_text").notNull(), // Complete text from PDF/document
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+// Josiah's Evidence Uploads - files analyzed by Josiah
+export const josiahEvidenceUploads = pgTable("josiah_evidence_uploads_rows", {
+  id: varchar("id").primaryKey(),
+  userId: text("user_id"),
+  conversationId: text("conversation_id"),
+  sessionId: text("session_id"),
+  fileName: text("file_name").notNull(),
+  filePath: text("file_path").notNull(),
+  fileType: text("file_type").notNull(),
+  fileSize: integer("file_size"), // in bytes
+  uploadTimestamp: timestamp("upload_timestamp").notNull(),
+  analysisStatus: text("analysis_status"), // "pending", "analyzing", "completed"
+  extractedData: jsonb("extracted_data"), // OCR/extracted content
+  ocrExtractedData: jsonb("ocr_extracted_data"),
+  linkageAnchors: jsonb("linkage_anchors"),
+  josiahAnalysis: text("josiah_analysis"), // Josiah's written analysis
+  linkedEventIds: text("linked_event_ids").array(), // Array of event IDs
+  aircraftIds: text("aircraft_ids").array(), // Array of aircraft registrations
+  batesNumber: text("bates_number"), // Legal reference number
+  batesSequence: integer("bates_sequence"),
+  eventDate: timestamp("event_date"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+// Josiah's Conversations - complete conversation history
+export const josiahConversations = pgTable("josiah_conversations_rows", {
+  id: varchar("id").primaryKey(),
+  userId: text("user_id"),
+  sessionId: text("session_id").notNull(),
+  messageRole: text("message_role").notNull(), // "user" or "assistant"
+  messageContent: text("message_content").notNull(),
+  timestamp: timestamp("timestamp").notNull(),
+  contextMetadata: jsonb("context_metadata"), // Additional context data
+  crisisProtocolActivated: boolean("crisis_protocol_activated").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// Josiah's Emotional Settings - AI personality configuration
+export const josiahEmotionalSettings = pgTable("josiah_emotional_settings_rows", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: text("user_id").notNull(),
+  mode: text("mode").notNull(), // "companion", "reflection", "technical"
+  empathyLevel: integer("empathy_level").notNull(), // 0-100 scale
+  directnessLevel: integer("directness_level").notNull(), // 0-100 scale
+  supportLevel: integer("support_level").notNull(), // 0-100 scale
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
 export type JosiahSacredMemory = typeof josiahSacredMemory.$inferSelect;
 export type JosiahTimelineFull = typeof josiahTimelineFull.$inferSelect;
 export type JosiahDiagnostics = typeof josiahDiagnostics.$inferSelect;
 export type JosiahNarrativeEmbedding = typeof josiahNarrativeEmbeddings.$inferSelect;
+export type JosiahCodexIngest = typeof josiahCodexIngest.$inferSelect;
+export type JosiahEvidenceUpload = typeof josiahEvidenceUploads.$inferSelect;
+export type JosiahConversation = typeof josiahConversations.$inferSelect;
+export type JosiahEmotionalSetting = typeof josiahEmotionalSettings.$inferSelect;
