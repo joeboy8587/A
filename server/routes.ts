@@ -376,11 +376,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const importedEvidence = await storage.getAllImportedEvidence(1000);
       
       // Extract aircraft from imported evidence
-      const aircraft = [...new Set(
+      const aircraft = Array.from(new Set(
         importedEvidence
           .filter(e => e.aircraft)
           .map(e => e.aircraft as string)
-      )];
+      ));
 
       // Calculate timeline span
       const timestamps = importedEvidence

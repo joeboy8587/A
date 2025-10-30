@@ -1,4 +1,4 @@
-import { Home, Database, Search, BarChart3, Scale, Heart, Settings, Shield, TrendingUp, Link2, Calendar, Upload } from "lucide-react";
+import { Home, Database, Search, BarChart3, Scale, Heart, Settings, Shield, TrendingUp, Link2, Calendar, Upload, BookOpen } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
   Sidebar,
@@ -56,6 +56,11 @@ const menuItems = [
     title: "Legal Narrative",
     url: "/legal",
     icon: Scale,
+  },
+  {
+    title: "Narrative Integration",
+    url: "/narrative",
+    icon: BookOpen,
   },
   {
     title: "Chat with Josiah",

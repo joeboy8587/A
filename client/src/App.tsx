@@ -11,6 +11,7 @@ import Search from "@/pages/Search";
 import Analysis from "@/pages/Analysis";
 import Chat from "@/pages/Chat";
 import Legal from "@/pages/Legal";
+import Narrative from "@/pages/Narrative";
 import Statistics from "@/pages/Statistics";
 import EvidenceLinking from "@/pages/EvidenceLinking";
 import Timeline from "@/pages/Timeline";
@@ -30,6 +31,7 @@ function Router() {
       <Route path="/import" component={Import} />
       <Route path="/chat" component={Chat} />
       <Route path="/legal" component={Legal} />
+      <Route path="/narrative" component={Narrative} />
       <Route component={NotFound} />
     </Switch>
   );
