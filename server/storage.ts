@@ -11,6 +11,12 @@ import {
   type InsertCollectionAsset,
   type ImportedEvidence,
   type InsertImportedEvidence,
+  type NarrativePassage,
+  type NarrativeEvidenceLink,
+  type LegalDocument,
+  type InsertNarrativePassage,
+  type InsertNarrativeEvidenceLink,
+  type InsertLegalDocument,
   evidenceRecords,
   analysisResults,
   searchQueries,
@@ -18,6 +24,9 @@ import {
   evidenceCollections,
   collectionAssets,
   importedEvidence,
+  narrativePassages,
+  narrativeEvidenceLinks,
+  legalDocuments,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, sql, like, or } from "drizzle-orm";
@@ -80,6 +89,23 @@ export interface IStorage {
   createImportedEvidence(evidence: InsertImportedEvidence): Promise<ImportedEvidence>;
   getImportedEvidenceByHash(hash: string): Promise<ImportedEvidence | undefined>;
   getAllImportedEvidence(limit?: number, recordType?: string): Promise<ImportedEvidence[]>;
+  
+  // Narrative Passages
+  createNarrativePassage(passage: InsertNarrativePassage): Promise<NarrativePassage>;
+  getNarrativePassage(id: string): Promise<NarrativePassage | undefined>;
+  getAllNarrativePassages(): Promise<NarrativePassage[]>;
+  updateNarrativePassage(id: string, updates: Partial<InsertNarrativePassage>): Promise<NarrativePassage>;
+  deleteNarrativePassage(id: string): Promise<void>;
+  
+  // Narrative-Evidence Links
+  createNarrativeEvidenceLink(link: InsertNarrativeEvidenceLink): Promise<NarrativeEvidenceLink>;
+  getNarrativeLinks(narrativeId: string): Promise<NarrativeEvidenceLink[]>;
+  
+  // Legal Documents
+  createLegalDocument(document: InsertLegalDocument): Promise<LegalDocument>;
+  getLegalDocument(id: string): Promise<LegalDocument | undefined>;
+  getAllLegalDocuments(): Promise<LegalDocument[]>;
+  markDocumentExported(id: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -397,6 +423,104 @@ export class DatabaseStorage implements IStorage {
     }
     
     return await query.limit(limit);
+  }
+
+  // Narrative Passages methods
+  async createNarrativePassage(passage: InsertNarrativePassage): Promise<NarrativePassage> {
+    const id = randomUUID();
+    const [created] = await db
+      .insert(narrativePassages)
+      .values({ ...passage, id })
+      .returning();
+    
+    return created;
+  }
+
+  async getNarrativePassage(id: string): Promise<NarrativePassage | undefined> {
+    const [passage] = await db
+      .select()
+      .from(narrativePassages)
+      .where(eq(narrativePassages.id, id))
+      .limit(1);
+    
+    return passage;
+  }
+
+  async getAllNarrativePassages(): Promise<NarrativePassage[]> {
+    return await db
+      .select()
+      .from(narrativePassages)
+      .orderBy(narrativePassages.chapterNumber, desc(narrativePassages.createdAt));
+  }
+
+  async updateNarrativePassage(id: string, updates: Partial<InsertNarrativePassage>): Promise<NarrativePassage> {
+    const [updated] = await db
+      .update(narrativePassages)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(narrativePassages.id, id))
+      .returning();
+    
+    return updated;
+  }
+
+  async deleteNarrativePassage(id: string): Promise<void> {
+    await db
+      .delete(narrativePassages)
+      .where(eq(narrativePassages.id, id));
+  }
+
+  // Narrative-Evidence Links methods
+  async createNarrativeEvidenceLink(link: InsertNarrativeEvidenceLink): Promise<NarrativeEvidenceLink> {
+    const id = randomUUID();
+    const [created] = await db
+      .insert(narrativeEvidenceLinks)
+      .values({ ...link, id })
+      .returning();
+    
+    return created;
+  }
+
+  async getNarrativeLinks(narrativeId: string): Promise<NarrativeEvidenceLink[]> {
+    return await db
+      .select()
+      .from(narrativeEvidenceLinks)
+      .where(eq(narrativeEvidenceLinks.narrativeId, narrativeId))
+      .orderBy(desc(narrativeEvidenceLinks.confidence));
+  }
+
+  // Legal Documents methods
+  async createLegalDocument(document: InsertLegalDocument): Promise<LegalDocument> {
+    const id = randomUUID();
+    const [created] = await db
+      .insert(legalDocuments)
+      .values({ ...document, id })
+      .returning();
+    
+    return created;
+  }
+
+  async getLegalDocument(id: string): Promise<LegalDocument | undefined> {
+    const [document] = await db
+      .select()
+      .from(legalDocuments)
+      .where(eq(legalDocuments.id, id))
+      .limit(1);
+    
+    return document;
+  }
+
+  async getAllLegalDocuments(): Promise<LegalDocument[]> {
+    return await db
+      .select()
+      .from(legalDocuments)
+      .orderBy(desc(legalDocuments.generatedAt));
+  }
+
+  async markDocumentExported(id: string): Promise<void> {
+    await db
+      .update(legalDocuments)
+      .set({ exportedAt: new Date() })
+      .where(eq(legalDocuments.id, id));
   }
 }
 
