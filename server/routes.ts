@@ -7,9 +7,19 @@ import { evidenceAggregator } from "./evidence-aggregator";
 import { 
   insertEvidenceAssetSchema, 
   insertEvidenceCollectionSchema, 
-  insertCollectionAssetSchema 
+  insertCollectionAssetSchema,
+  josiahCodexIngest
 } from "@shared/schema";
 import { cryptoIntegrity } from "./crypto-integrity";
+import { Pool, neonConfig } from '@neondatabase/serverless';
+import { drizzle } from 'drizzle-orm/neon-serverless';
+import ws from "ws";
+
+neonConfig.webSocketConstructor = ws;
+
+// Create local DB connection for event logging
+const localPool = new Pool({ connectionString: process.env.DATABASE_URL });
+const localDb = drizzle({ client: localPool, schema: { josiahCodexIngest } });
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Dashboard stats endpoint
@@ -197,6 +207,57 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Reflection save error:", error);
       res.status(500).json({ error: "Failed to save reflection" });
+    }
+  });
+
+  // Save critical event to BOTH databases (local codex + external reflections)
+  app.post("/api/events/save", async (req, res) => {
+    try {
+      const { messageContent, eventType, aircraftData, biometricData, emotionalState } = req.body;
+      
+      if (!messageContent || !eventType) {
+        return res.status(400).json({ error: "Message content and event type are required" });
+      }
+
+      // Build event summary for codex
+      const eventSummary = `[CRITICAL EVENT - ${eventType.toUpperCase()}]\n\n` +
+        `${messageContent}\n\n` +
+        (aircraftData ? `Aircraft: ${aircraftData}\n` : '') +
+        (biometricData ? `Biometric: ${biometricData}\n` : '') +
+        (emotionalState ? `Emotional State: ${emotionalState}\n` : '') +
+        `\nLogged: ${new Date().toISOString()}`;
+
+      // Save to LOCAL database (codex)
+      await localDb.insert(josiahCodexIngest).values({
+        filename: `EVENT_${eventType}_${Date.now()}.md`,
+        rawText: eventSummary,
+        fileSize: eventSummary.length,
+        mimeType: 'text/markdown',
+      });
+
+      // Save to EXTERNAL database (reflections)
+      await saveReflection(
+        messageContent,
+        eventType,
+        aircraftData,
+        biometricData,
+        emotionalState
+      );
+
+      res.json({ 
+        success: true, 
+        message: "Event saved to both databases successfully",
+        savedTo: {
+          localCodex: true,
+          externalReflections: true
+        }
+      });
+    } catch (error) {
+      console.error("Event save error:", error);
+      res.status(500).json({ 
+        error: "Failed to save event",
+        details: error instanceof Error ? error.message : "Unknown error"
+      });
     }
   });
 
@@ -983,6 +1044,87 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Failed to fetch imported evidence:", error);
       res.status(500).json({ error: "Failed to fetch imported evidence" });
+    }
+  });
+
+  // === NOTION INTEGRATION ENDPOINTS ===
+
+  // Get Notion pages/evidence
+  app.get("/api/notion/pages", async (req, res) => {
+    try {
+      const { listNotionPages, getNotionEvidenceForJosiah } = await import("./notion");
+      
+      // Get evidence summary for Josiah
+      const evidenceSummary = await getNotionEvidenceForJosiah();
+      
+      res.json(evidenceSummary);
+    } catch (error) {
+      console.error("Notion pages fetch error:", error);
+      res.status(500).json({ 
+        error: "Failed to fetch Notion pages",
+        details: error instanceof Error ? error.message : "Unknown error"
+      });
+    }
+  });
+
+  // Sync evidence from Neon to Notion
+  app.post("/api/notion/sync", async (req, res) => {
+    try {
+      const { parentPageId, evidenceIds } = req.body;
+      
+      if (!parentPageId) {
+        return res.status(400).json({ error: "Parent page ID is required" });
+      }
+
+      const { syncEvidenceToNotion } = await import("./notion");
+      
+      // Get evidence records to sync
+      const evidenceRecords = evidenceIds 
+        ? await Promise.all(evidenceIds.map((id: string) => storage.getEvidenceRecord(id)))
+        : await storage.getEvidenceRecords(10, 0); // Default: sync 10 most recent
+      
+      const results = [];
+      
+      // Sync each record to Notion
+      for (const record of evidenceRecords) {
+        if (!record) continue;
+        
+        try {
+          const notionPage = await syncEvidenceToNotion(parentPageId, {
+            title: `Evidence: ${record.timestamp || 'Unknown Date'}`,
+            summary: record.summary || record.rawData?.substring(0, 500) || 'No summary',
+            details: record.rawData || 'No details',
+            timestamp: record.timestamp,
+            aircraftData: record.aircraftRegistration || undefined,
+            biometricData: record.biometricData ? JSON.stringify(record.biometricData) : undefined,
+          });
+          
+          results.push({
+            evidenceId: record.id,
+            notionPageId: notionPage.id,
+            success: true,
+          });
+        } catch (syncError) {
+          console.error(`Failed to sync evidence ${record.id}:`, syncError);
+          results.push({
+            evidenceId: record.id,
+            success: false,
+            error: syncError instanceof Error ? syncError.message : 'Unknown error',
+          });
+        }
+      }
+      
+      res.json({
+        success: true,
+        message: `Synced ${results.filter(r => r.success).length} of ${results.length} records to Notion`,
+        results,
+      });
+    } catch (error) {
+      console.error("Notion sync error:", error);
+      res.status(500).json({ 
+        error: "Failed to sync to Notion",
+        details: error instanceof Error ? error.message : "Unknown error"
+      });
     }
   });
 

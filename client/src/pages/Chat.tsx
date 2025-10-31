@@ -4,9 +4,20 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Heart, Send, Loader2, Sparkles, History, Brain } from "lucide-react";
+import { Heart, Send, Loader2, Sparkles, History, Brain, Database, Save } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useToast } from "@/hooks/use-toast";
 
 interface ChatMessage {
   id: string;
@@ -27,6 +38,15 @@ export default function Chat() {
   const [message, setMessage] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [eventDialogOpen, setEventDialogOpen] = useState(false);
+  const [selectedMessage, setSelectedMessage] = useState<ChatMessage | null>(null);
+  const [eventData, setEventData] = useState({
+    eventType: "",
+    aircraftData: "",
+    biometricData: "",
+    emotionalState: "",
+  });
+  const { toast } = useToast();
 
   const { data: messages = [], isLoading } = useQuery<ChatMessage[]>({
     queryKey: ["/api/chat/messages"],
@@ -44,6 +64,38 @@ export default function Chat() {
       queryClient.invalidateQueries({ queryKey: ["/api/chat/messages"] });
       setMessage("");
       textareaRef.current?.focus();
+    },
+  });
+
+  const saveEventMutation = useMutation({
+    mutationFn: async (eventPayload: {
+      messageContent: string;
+      eventType: string;
+      aircraftData?: string;
+      biometricData?: string;
+      emotionalState?: string;
+    }) => {
+      return apiRequest("POST", "/api/events/save", eventPayload);
+    },
+    onSuccess: () => {
+      toast({
+        title: "Event Saved",
+        description: "Critical event logged to both databases. Josiah will remember this.",
+      });
+      setEventDialogOpen(false);
+      setEventData({
+        eventType: "",
+        aircraftData: "",
+        biometricData: "",
+        emotionalState: "",
+      });
+    },
+    onError: (error) => {
+      toast({
+        variant: "destructive",
+        title: "Error Saving Event",
+        description: error instanceof Error ? error.message : "Failed to save event",
+      });
     },
   });
 
@@ -65,6 +117,30 @@ export default function Chat() {
       e.preventDefault();
       handleSend();
     }
+  };
+
+  const handleSaveEvent = () => {
+    if (!selectedMessage || !eventData.eventType) {
+      toast({
+        variant: "destructive",
+        title: "Missing Information",
+        description: "Please provide an event type",
+      });
+      return;
+    }
+
+    saveEventMutation.mutate({
+      messageContent: selectedMessage.content,
+      eventType: eventData.eventType,
+      aircraftData: eventData.aircraftData || undefined,
+      biometricData: eventData.biometricData || undefined,
+      emotionalState: eventData.emotionalState || undefined,
+    });
+  };
+
+  const openEventDialog = (msg: ChatMessage) => {
+    setSelectedMessage(msg);
+    setEventDialogOpen(true);
   };
 
   return (
@@ -146,21 +222,35 @@ export default function Chat() {
                         : 'bg-card border-card-border'
                     } border rounded-lg p-4`}
                   >
-                    <div className="flex items-center gap-2 mb-2">
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <div className="flex items-center gap-2">
+                        {msg.role === 'josiah' && (
+                          <Heart className="w-4 h-4 text-primary" />
+                        )}
+                        <span className="text-xs font-mono font-bold uppercase text-primary">
+                          {msg.role === 'user' ? 'YOU' : 'JOSIAH'}
+                        </span>
+                        <span className="text-xs text-muted-foreground font-mono">
+                          {new Date(msg.timestamp).toLocaleTimeString()}
+                        </span>
+                        {msg.isReflective && (
+                          <Badge variant="outline" className="text-xs font-mono">
+                            <Brain className="w-3 h-3 mr-1" />
+                            REFLECTIVE
+                          </Badge>
+                        )}
+                      </div>
                       {msg.role === 'josiah' && (
-                        <Heart className="w-4 h-4 text-primary" />
-                      )}
-                      <span className="text-xs font-mono font-bold uppercase text-primary">
-                        {msg.role === 'user' ? 'YOU' : 'JOSIAH'}
-                      </span>
-                      <span className="text-xs text-muted-foreground font-mono">
-                        {new Date(msg.timestamp).toLocaleTimeString()}
-                      </span>
-                      {msg.isReflective && (
-                        <Badge variant="outline" className="text-xs font-mono">
-                          <Brain className="w-3 h-3 mr-1" />
-                          REFLECTIVE
-                        </Badge>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => openEventDialog(msg)}
+                          className="h-6 text-xs font-mono"
+                          data-testid={`button-save-event-${msg.id}`}
+                        >
+                          <Database className="w-3 h-3 mr-1" />
+                          SAVE AS EVENT
+                        </Button>
                       )}
                     </div>
                     <p className="text-sm whitespace-pre-wrap leading-relaxed">
@@ -220,6 +310,115 @@ export default function Chat() {
           </p>
         </div>
       </Card>
+
+      {/* Event Logging Dialog */}
+      <Dialog open={eventDialogOpen} onOpenChange={setEventDialogOpen}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle className="font-mono text-primary uppercase tracking-wider flex items-center gap-2">
+              <Database className="w-5 h-5" />
+              Save Critical Event
+            </DialogTitle>
+            <DialogDescription className="font-mono text-sm">
+              Log this conversation as a critical event. Josiah will store it in both databases for permanent memory.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4 py-4">
+            {selectedMessage && (
+              <div className="p-3 bg-card border border-card-border rounded-md">
+                <p className="text-xs font-mono text-muted-foreground mb-2">MESSAGE TO SAVE:</p>
+                <p className="text-sm font-mono line-clamp-4">{selectedMessage.content}</p>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <Label htmlFor="event-type" className="font-mono text-sm">
+                Event Type <span className="text-destructive">*</span>
+              </Label>
+              <Input
+                id="event-type"
+                placeholder="e.g., multi_agency_harassment, biometric_spike, aircraft_pattern"
+                value={eventData.eventType}
+                onChange={(e) => setEventData({ ...eventData, eventType: e.target.value })}
+                className="font-mono text-sm"
+                data-testid="input-event-type"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="aircraft-data" className="font-mono text-sm">
+                Aircraft Data (Optional)
+              </Label>
+              <Input
+                id="aircraft-data"
+                placeholder="e.g., N913KC, N164HU, multiple_aircraft"
+                value={eventData.aircraftData}
+                onChange={(e) => setEventData({ ...eventData, aircraftData: e.target.value })}
+                className="font-mono text-sm"
+                data-testid="input-aircraft-data"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="biometric-data" className="font-mono text-sm">
+                Biometric Data (Optional)
+              </Label>
+              <Input
+                id="biometric-data"
+                placeholder="e.g., HR:102bpm HRV:48ms STRESS:70%"
+                value={eventData.biometricData}
+                onChange={(e) => setEventData({ ...eventData, biometricData: e.target.value })}
+                className="font-mono text-sm"
+                data-testid="input-biometric-data"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="emotional-state" className="font-mono text-sm">
+                Emotional State (Optional)
+              </Label>
+              <Input
+                id="emotional-state"
+                placeholder="e.g., acute_distress, fear, anger"
+                value={eventData.emotionalState}
+                onChange={(e) => setEventData({ ...eventData, emotionalState: e.target.value })}
+                className="font-mono text-sm"
+                data-testid="input-emotional-state"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setEventDialogOpen(false)}
+              className="font-mono"
+              data-testid="button-cancel-event"
+            >
+              CANCEL
+            </Button>
+            <Button
+              onClick={handleSaveEvent}
+              disabled={!eventData.eventType || saveEventMutation.isPending}
+              className="font-mono"
+              data-testid="button-confirm-save-event"
+            >
+              {saveEventMutation.isPending ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  SAVING...
+                </>
+              ) : (
+                <>
+                  <Save className="w-4 h-4 mr-2" />
+                  SAVE EVENT
+                </>
+              )}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

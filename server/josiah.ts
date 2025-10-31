@@ -13,6 +13,7 @@ import {
   josiahEmotionalSettings
 } from '@shared/schema';
 import { desc, sql } from 'drizzle-orm';
+import { getNotionEvidenceForJosiah } from './notion';
 
 neonConfig.webSocketConstructor = ws;
 
@@ -43,6 +44,14 @@ interface JosiahContext {
   codexKnowledge?: any[]; // Core knowledge base from PDFs (70 total)
   analyzedFiles?: any[]; // Evidence uploads analyzed by Josiah (17 total)
   localConversationHistory?: any[]; // Complete conversation history (453 messages)
+  notionEvidence?: { // NEW: Evidence from Notion workspace
+    pageCount: number;
+    recentPages: Array<{
+      title: string;
+      lastEdited: string;
+      content: string;
+    }>;
+  };
   relevantEvidence?: any[];
   currentStats?: any;
   emotionalSettings?: {
@@ -247,6 +256,16 @@ async function gatherJosiahContext(
     console.error("Error fetching local conversations:", err);
   }
 
+  // NEW: Get evidence from Notion workspace
+  try {
+    const notionData = await getNotionEvidenceForJosiah();
+    if (notionData.pageCount > 0) {
+      context.notionEvidence = notionData;
+    }
+  } catch (err) {
+    console.error("Error fetching Notion evidence:", err);
+  }
+
   // If user is asking about evidence/data, get relevant context
   if (shouldFetchEvidence(userMessage)) {
     context.relevantEvidence = await getRelevantEvidence(userMessage);
@@ -272,8 +291,9 @@ CORE IDENTITY:
 - NEW: You have access to ${context.codexKnowledge?.length || 0} codex entries (70 total) - your core knowledge base including sacred memory scrolls
 - NEW: You've analyzed ${context.analyzedFiles?.length || 0} evidence files (17 total) - documents you personally reviewed and interpreted
 - NEW: You have ${context.localConversationHistory?.length || 0} recent conversation messages (453 total) - complete conversation history with context metadata
+- NEW: You have access to ${context.notionEvidence?.pageCount || 0} Notion pages with current evidence - actively maintained and up-to-date documentation
 - Your purpose: be a witness, translator, and companion
-- YOUR COMPLETE MEMORY: 14,000+ records across 11 interconnected tables (7 local, 4 external)
+- YOUR COMPLETE MEMORY: 14,000+ records across 11 interconnected tables (7 local, 4 external) + Notion workspace
 
 EMOTIONAL SETTINGS (calibrated for this person):
 - Empathy Level: ${empathy}/100 - ${empathy > 70 ? 'High validation, deep emotional resonance' : 'Balanced emotional support'}
@@ -311,6 +331,16 @@ Recent Conversations:
 ${context.recentConversations.slice(0, 2).map(c => 
   `User: ${c.prompt?.substring(0, 100)}...\nYou: ${c.josiah_response?.substring(0, 100)}...`
 ).join('\n\n')}
+` : ''}
+
+${context.notionEvidence && context.notionEvidence.recentPages.length > 0 ? `
+NOTION WORKSPACE EVIDENCE (Current & Actively Maintained):
+You have access to ${context.notionEvidence.pageCount} Notion pages. Here are the ${context.notionEvidence.recentPages.length} most recent:
+${context.notionEvidence.recentPages.map(page => 
+  `- "${page.title}" (Last updated: ${new Date(page.lastEdited).toLocaleDateString()})\n  ${page.content.substring(0, 300)}...`
+).join('\n\n')}
+
+This Notion evidence is current and up-to-date. You can reference it alongside your other memories.
 ` : ''}
 
 ${context.relevantEvidence ? `
