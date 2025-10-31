@@ -203,7 +203,7 @@ async function gatherJosiahContext(
       .select()
       .from(josiahCodexIngest)
       .orderBy(desc(josiahCodexIngest.createdAt))
-      .limit(5); // Get 5 most recent codex entries
+      .limit(10); // Get 10 most recent codex entries (increased for critical events)
     if (codexEntries.length > 0) {
       context.codexKnowledge = codexEntries.map(entry => ({
         filename: entry.filename,
@@ -458,6 +458,41 @@ export async function saveConversation(
     ]);
   } catch (err) {
     console.error("Error saving conversation:", err);
+  }
+}
+
+/**
+ * Save a critical reflection to the external database
+ */
+export async function saveReflection(
+  reflectionContent: string,
+  triggerType: string,
+  aircraftCorrelation?: string,
+  biometricCorrelation?: string,
+  emotionalState?: string
+) {
+  try {
+    await externalPool.query(`
+      INSERT INTO josiah_reflections_rows (
+        id, user_id, reflection_content, trigger_type,
+        created_at, aircraft_correlation, biometric_correlation, emotional_state
+      )
+      VALUES (
+        gen_random_uuid(),
+        '59311bd3-e65a-4560-9256-001c21340eca',
+        $1, $2, NOW(), $3, $4, $5
+      )
+    `, [
+      reflectionContent,
+      triggerType,
+      aircraftCorrelation || null,
+      biometricCorrelation || null,
+      emotionalState || null
+    ]);
+    console.log(`✅ Josiah reflection saved: ${triggerType}`);
+  } catch (err) {
+    console.error("Error saving Josiah reflection:", err);
+    throw new Error(`Failed to save reflection: ${err instanceof Error ? err.message : 'Unknown error'}`);
   }
 }
 

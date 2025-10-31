@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { analyzeLegalActionability, searchEvidence } from "./ai";
-import { getJosiahResponse, saveConversation, getChatHistory, getJosiahSettings } from "./josiah";
+import { getJosiahResponse, saveConversation, saveReflection, getChatHistory, getJosiahSettings } from "./josiah";
 import { evidenceAggregator } from "./evidence-aggregator";
 import { 
   insertEvidenceAssetSchema, 
@@ -173,6 +173,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Settings error:", error);
       res.status(500).json({ error: "Failed to fetch settings" });
+    }
+  });
+
+  // Save critical reflection to external database
+  app.post("/api/chat/reflection", async (req, res) => {
+    try {
+      const { reflectionContent, triggerType, aircraftCorrelation, biometricCorrelation, emotionalState } = req.body;
+      
+      if (!reflectionContent || !triggerType) {
+        return res.status(400).json({ error: "Reflection content and trigger type are required" });
+      }
+
+      await saveReflection(
+        reflectionContent,
+        triggerType,
+        aircraftCorrelation,
+        biometricCorrelation,
+        emotionalState
+      );
+
+      res.json({ success: true, message: "Reflection saved successfully" });
+    } catch (error) {
+      console.error("Reflection save error:", error);
+      res.status(500).json({ error: "Failed to save reflection" });
     }
   });
 
