@@ -3,6 +3,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
+import { Slider } from "@/components/ui/slider";
 import { Loader2, Scale, AlertTriangle, DollarSign, CheckCircle2, FileText, Download, ExternalLink, Calendar, TrendingUp, Calculator, ArrowUpRight, Database } from "lucide-react";
 import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
@@ -437,15 +438,15 @@ export default function ActionableViolations() {
             {showCalculator && (
               <div className="space-y-3 pt-3 border-t border-card-border">
                 <div>
-                  <label className="text-xs font-mono text-muted-foreground block mb-2">
+                  <label className="text-xs font-mono text-muted-foreground block mb-3">
                     Punitive Multiplier: {damagesMultiplier}x
                   </label>
-                  <input
-                    type="range"
-                    min="1"
-                    max="10"
-                    value={damagesMultiplier}
-                    onChange={(e) => setDamagesMultiplier(Number(e.target.value))}
+                  <Slider
+                    min={1}
+                    max={10}
+                    step={1}
+                    value={[damagesMultiplier]}
+                    onValueChange={(value) => setDamagesMultiplier(value[0])}
                     className="w-full"
                     data-testid="input-damages-multiplier"
                   />
