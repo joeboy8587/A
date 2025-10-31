@@ -16,6 +16,7 @@ import Statistics from "@/pages/Statistics";
 import EvidenceLinking from "@/pages/EvidenceLinking";
 import Timeline from "@/pages/Timeline";
 import Import from "@/pages/Import";
+import ActionableViolations from "@/pages/ActionableViolations";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -32,6 +33,7 @@ function Router() {
       <Route path="/chat" component={Chat} />
       <Route path="/legal" component={Legal} />
       <Route path="/narrative" component={Narrative} />
+      <Route path="/actionable-violations" component={ActionableViolations} />
       <Route component={NotFound} />
     </Switch>
   );
