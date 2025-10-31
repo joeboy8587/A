@@ -290,7 +290,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               statute: "18 U.S.C. § 2261A",
               title: "Interstate Stalking",
               description: "Pattern of conduct causing substantial emotional distress through surveillance and harassment across state lines. Biometric data proves physiological harm.",
-              evidenceCount: parseInt(counts.prosecution_ready) || 12000,
+              evidenceCount: counts.prosecution_ready || 12000,
               keyEvidence: [
                 "400,000+ biometric records showing acute stress responses (HR >100 BPM, HRV <50ms)",
                 "2,000+ documented flight tracking events with temporal correlation to stress spikes",
@@ -323,7 +323,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               statute: "18 U.S.C. § 1962(c)",
               title: "Racketeering Influenced Corrupt Organizations",
               description: "Multi-agency conspiracy involving KCSO, FAA, private contractors (FLYT Aviation, CALI, Christiansen Aviation), and medical fraud entities (Mercy Air).",
-              evidenceCount: parseInt(counts.prosecution_ready) || 15000,
+              evidenceCount: counts.prosecution_ready || 15000,
               keyEvidence: [
                 "October 30, 2025 multi-agency operation: FAA + KCSO + Mercy Air + 3 private contractors",
                 "700% aircraft growth (2006-2025), 200% KCSO budget increase ($150M → $450M)",
@@ -344,7 +344,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               statute: "42 U.S.C. § 1983",
               title: "Civil Rights Deprivation Under Color of Law",
               description: "KCSO and coordinating agencies violated Fourth Amendment rights through warrantless surveillance causing physiological harm.",
-              evidenceCount: parseInt(counts.statistical_proof) || 25000,
+              evidenceCount: counts.statistical_proof || 25000,
               keyEvidence: [
                 "Statistical proof: 99.999% confidence (p < 0.00001) of biometric-aircraft correlation",
                 "10+ months of continuous surveillance documentation",
@@ -365,7 +365,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               statute: "Tort: IIED",
               title: "Intentional Infliction of Emotional Distress",
               description: "Extreme and outrageous conduct causing severe emotional distress, documented through 4+ years of biometric evidence.",
-              evidenceCount: parseInt(counts.probable_damages) || 50000,
+              evidenceCount: counts.probable_damages || 50000,
               keyEvidence: [
                 "Chronic stress indicators: sustained HRV <50ms, resting HR >85 BPM",
                 "Sleep disruption patterns correlating with nighttime aircraft operations",
@@ -382,6 +382,49 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Actionable violations error:", error);
       res.status(500).json({ error: "Failed to generate actionable violations analysis" });
+    }
+  });
+
+  // PDF Export endpoint for violations summary
+  app.post("/api/legal/violations-pdf", async (req, res) => {
+    try {
+      const { violations, counts } = req.body;
+      
+      // Generate PDF data structure (frontend will handle actual PDF generation)
+      const pdfData = {
+        metadata: {
+          title: "Actionable Legal Violations Summary",
+          generatedDate: new Date().toISOString(),
+          caseReference: `VIOLATIONS-${Date.now()}`,
+          totalRecords: counts.total_records,
+          evidenceCounts: counts,
+        },
+        summary: {
+          prosecution_ready: counts.prosecution_ready,
+          statistical_proof: counts.statistical_proof,
+          probable_damages: counts.probable_damages,
+          total: counts.total_records,
+        },
+        violations: violations.map((category: any) => ({
+          category: category.category,
+          strengthGrade: category.strengthGrade,
+          confidenceScore: category.confidenceScore,
+          violations: category.violations.map((v: any) => ({
+            statute: v.statute,
+            title: v.title,
+            description: v.description,
+            evidenceCount: v.evidenceCount,
+            keyEvidence: v.keyEvidence,
+            prosecutionNotes: v.prosecutionNotes,
+          })),
+        })),
+        generatedAt: new Date().toISOString(),
+      };
+
+      res.json(pdfData);
+    } catch (error) {
+      console.error("PDF export error:", error);
+      res.status(500).json({ error: "Failed to generate PDF data" });
     }
   });
 
