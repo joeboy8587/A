@@ -4,9 +4,9 @@ import { storage } from "./storage";
 import { analyzeLegalActionability, searchEvidence } from "./ai";
 import { getJosiahResponse, saveConversation, saveReflection, getChatHistory, getJosiahSettings } from "./josiah";
 import { evidenceAggregator } from "./evidence-aggregator";
-import { 
-  insertEvidenceAssetSchema, 
-  insertEvidenceCollectionSchema, 
+import {
+  insertEvidenceAssetSchema,
+  insertEvidenceCollectionSchema,
   insertCollectionAssetSchema,
   josiahCodexIngest
 } from "@shared/schema";
@@ -14,6 +14,9 @@ import { cryptoIntegrity } from "./crypto-integrity";
 import { Pool, neonConfig } from '@neondatabase/serverless';
 import { drizzle } from 'drizzle-orm/neon-serverless';
 import ws from "ws";
+import multer from "multer";
+// @ts-ignore - pdf-parse has incomplete types
+import pdfParse from "pdf-parse";
 
 neonConfig.webSocketConstructor = ws;
 
@@ -1287,6 +1290,216 @@ export async function registerRoutes(app: Express): Promise<Server> {
         error: "Failed to sync to Notion",
         details: error instanceof Error ? error.message : "Unknown error"
       });
+    }
+  });
+
+  // === COMMAND CENTER UPLOAD ENDPOINT ===
+
+  // Configure multer for file uploads (in-memory storage)
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: {
+      fileSize: 50 * 1024 * 1024, // 50MB max file size
+    },
+    fileFilter: (req, file, cb) => {
+      const allowedTypes = ['application/pdf', 'image/png', 'image/jpeg', 'image/jpg'];
+      if (allowedTypes.includes(file.mimetype)) {
+        cb(null, true);
+      } else {
+        cb(new Error('Invalid file type. Only PDF and images are allowed.'));
+      }
+    },
+  });
+
+  // Parse timestamp from text content
+  function extractTimestamps(text: string): string[] {
+    const timestamps: string[] = [];
+
+    // ISO 8601 format: 2024-01-15T14:30:00Z
+    const iso8601Regex = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z?/g;
+    const iso8601Matches = text.match(iso8601Regex);
+    if (iso8601Matches) timestamps.push(...iso8601Matches);
+
+    // Common date-time formats
+    const dateTimeRegex = /\d{1,2}\/\d{1,2}\/\d{4}\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?/gi;
+    const dateTimeMatches = text.match(dateTimeRegex);
+    if (dateTimeMatches) timestamps.push(...dateTimeMatches);
+
+    // MM/DD/YYYY or DD-MM-YYYY
+    const dateRegex = /\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4}/g;
+    const dateMatches = text.match(dateRegex);
+    if (dateMatches) timestamps.push(...dateMatches);
+
+    return timestamps;
+  }
+
+  // Extract flight identifiers
+  function extractFlightIds(text: string): string[] {
+    const flightIds: string[] = [];
+
+    // Aircraft registration: N12345, N123AB, etc.
+    const registrationRegex = /N[0-9]{1,5}[A-Z]{0,2}/g;
+    const regMatches = text.match(registrationRegex);
+    if (regMatches) flightIds.push(...regMatches);
+
+    // Flight numbers: AA1234, DL123, etc.
+    const flightNumRegex = /[A-Z]{2}\d{3,4}/g;
+    const flightMatches = text.match(flightNumRegex);
+    if (flightMatches) flightIds.push(...flightMatches);
+
+    return [...new Set(flightIds)]; // Remove duplicates
+  }
+
+  // Extract biometric keywords
+  function extractBiometricData(text: string): string[] {
+    const biometricKeywords = [
+      'heart rate', 'HR', 'BPM', 'blood pressure', 'BP',
+      'SpO2', 'oxygen', 'temperature', 'stress', 'anxiety',
+      'pulse', 'breathing', 'sleep', 'fatigue'
+    ];
+
+    const found: string[] = [];
+    const lowerText = text.toLowerCase();
+
+    for (const keyword of biometricKeywords) {
+      if (lowerText.includes(keyword.toLowerCase())) {
+        // Extract context around the keyword
+        const index = lowerText.indexOf(keyword.toLowerCase());
+        const context = text.substring(Math.max(0, index - 20), Math.min(text.length, index + 50));
+        found.push(context.trim());
+      }
+    }
+
+    return found;
+  }
+
+  // Determine event type from text
+  function detectEventType(text: string): string {
+    const lowerText = text.toLowerCase();
+
+    if (lowerText.includes('flight') || lowerText.includes('aircraft')) {
+      return 'flight_detection';
+    }
+    if (lowerText.includes('biometric') || lowerText.includes('heart rate') || lowerText.includes('stress')) {
+      return 'biometric_event';
+    }
+    if (lowerText.includes('radar') || lowerText.includes('detection')) {
+      return 'radar_detection';
+    }
+    if (lowerText.includes('log') || lowerText.includes('record')) {
+      return 'general_log';
+    }
+
+    return 'unknown';
+  }
+
+  // Upload and process files
+  app.post("/api/command/upload", upload.single('file'), async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ error: "No file uploaded" });
+      }
+
+      const file = req.file;
+      let extractedText = '';
+
+      // Extract text based on file type
+      if (file.mimetype === 'application/pdf') {
+        try {
+          const pdfData = await pdfParse(file.buffer);
+          extractedText = pdfData.text;
+        } catch (pdfError) {
+          console.error('PDF parsing error:', pdfError);
+          return res.status(500).json({
+            error: "Failed to parse PDF",
+            details: pdfError instanceof Error ? pdfError.message : "Unknown error"
+          });
+        }
+      } else if (file.mimetype.startsWith('image/')) {
+        // For images, we'll store metadata but won't do OCR in this version
+        extractedText = `Image file: ${file.originalname}`;
+      }
+
+      // Extract metadata from text
+      const timestamps = extractTimestamps(extractedText);
+      const flightIds = extractFlightIds(extractedText);
+      const biometricData = extractBiometricData(extractedText);
+      const eventType = detectEventType(extractedText);
+
+      // Get primary timestamp (first one found, or current time)
+      const primaryTimestamp = timestamps.length > 0
+        ? new Date(timestamps[0])
+        : new Date();
+
+      // Store in evidence assets
+      const assetData = {
+        assetType: file.mimetype === 'application/pdf' ? 'pdf' :
+                   file.mimetype.includes('image') ? 'screenshot' : 'document',
+        fileName: file.originalname,
+        fileSize: file.size,
+        mimeType: file.mimetype,
+        storageLocation: `uploads/${file.originalname}`, // In production, store to cloud storage
+        capturedAt: primaryTimestamp,
+        fileHash: Buffer.from(file.buffer).toString('base64').substring(0, 64),
+        metadata: {
+          extractedText: extractedText.substring(0, 1000),
+          extractedTimestamps: timestamps,
+          flightIds: flightIds,
+          biometricKeywords: biometricData,
+          eventType: eventType,
+        }
+      };
+
+      // Save to database
+      const savedAsset = await storage.createAsset(assetData);
+
+      // Return extracted data
+      res.json({
+        success: true,
+        assetId: savedAsset.id,
+        extractedData: {
+          timestamp: timestamps.length > 0 ? timestamps[0] : undefined,
+          flightId: flightIds.length > 0 ? flightIds[0] : undefined,
+          eventType: eventType,
+          biometricData: biometricData.length > 0 ? biometricData : undefined,
+        },
+        message: `Successfully processed and stored ${file.originalname}`,
+      });
+
+    } catch (error) {
+      console.error("Upload processing error:", error);
+      res.status(500).json({
+        error: "Failed to process upload",
+        details: error instanceof Error ? error.message : "Unknown error"
+      });
+    }
+  });
+
+  // Get command center overview stats
+  app.get("/api/command/overview", async (req, res) => {
+    try {
+      const stats = await storage.getStats();
+      const recentEvents = await storage.getEvidenceRecords(10, 0);
+
+      res.json({
+        totalEvents: stats.totalRecords,
+        flightDetections: recentEvents.filter(r =>
+          r.recordType?.includes('flight') ||
+          r.category === 'Flight Detection'
+        ).length,
+        biometricEvents: recentEvents.filter(r =>
+          r.recordType?.includes('biometric')
+        ).length,
+        recentActivity: recentEvents.map(r => ({
+          id: r.id,
+          type: r.recordType,
+          timestamp: r.timestamp,
+          source: r.source,
+        }))
+      });
+    } catch (error) {
+      console.error("Command overview error:", error);
+      res.status(500).json({ error: "Failed to fetch command center overview" });
     }
   });
 

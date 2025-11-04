@@ -1,4 +1,4 @@
-import { Home, Database, Search, BarChart3, Scale, Heart, Settings, Shield, TrendingUp, Link2, Calendar, Upload, BookOpen, AlertTriangle } from "lucide-react";
+import { Home, Database, Search, BarChart3, Scale, Heart, Settings, Shield, TrendingUp, Link2, Calendar, Upload, BookOpen, AlertTriangle, Cpu } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
   Sidebar,
@@ -16,6 +16,11 @@ const menuItems = [
     title: "Dashboard",
     url: "/",
     icon: Home,
+  },
+  {
+    title: "Command Center",
+    url: "/command-center",
+    icon: Cpu,
   },
   {
     title: "Evidence Browser",

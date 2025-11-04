@@ -348,4 +348,57 @@
   .border.hover-elevate:not(.no-hover-interaction-elevate)::after {
     inset: -1px;
   }
+
+  /* Cyberpunk Command Center Enhancements */
+  @keyframes glow-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+  }
+
+  @keyframes scan-line {
+    0% { transform: translateY(-100%); }
+    100% { transform: translateY(100%); }
+  }
+
+  /* Glow effects for primary, secondary, accent elements */
+  .glow-primary {
+    box-shadow: 0 0 10px hsla(300, 100%, 50%, 0.3),
+                0 0 20px hsla(300, 100%, 50%, 0.2);
+  }
+
+  .glow-secondary {
+    box-shadow: 0 0 10px hsla(180, 100%, 40%, 0.3),
+                0 0 20px hsla(180, 100%, 40%, 0.2);
+  }
+
+  .glow-accent {
+    box-shadow: 0 0 10px hsla(60, 100%, 50%, 0.3),
+                0 0 20px hsla(60, 100%, 50%, 0.2);
+  }
+
+  /* Animated border glow */
+  @keyframes border-glow {
+    0%, 100% {
+      border-color: hsl(300, 100%, 50%);
+      box-shadow: 0 0 5px hsla(300, 100%, 50%, 0.5);
+    }
+    50% {
+      border-color: hsl(180, 100%, 40%);
+      box-shadow: 0 0 10px hsla(180, 100%, 40%, 0.5);
+    }
+  }
+
+  .animate-border-glow {
+    animation: border-glow 3s ease-in-out infinite;
+  }
+
+  /* Terminal-style text flicker */
+  @keyframes terminal-flicker {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.95; }
+  }
+
+  .terminal-flicker {
+    animation: terminal-flicker 0.15s infinite;
+  }
 }

@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import Dashboard from "@/pages/Dashboard";
+import CommandCenter from "@/pages/CommandCenter";
 import Evidence from "@/pages/Evidence";
 import Search from "@/pages/Search";
 import Analysis from "@/pages/Analysis";
@@ -23,6 +24,7 @@ function Router() {
   return (
     <Switch>
       <Route path="/" component={Dashboard} />
+      <Route path="/command-center" component={CommandCenter} />
       <Route path="/evidence" component={Evidence} />
       <Route path="/search" component={Search} />
       <Route path="/analysis" component={Analysis} />
